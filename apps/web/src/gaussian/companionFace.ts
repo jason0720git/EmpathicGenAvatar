@@ -1,26 +1,25 @@
-/** Local Gaussian retarget of the SOBIA Companion reaction trajectories
+/** Local Gaussian retarget of the SERA Companion reaction trajectories
  * (EmpathicEmotion.Trajectories.cs and EmpathicEmotion.Companion.cs). */
 export type CompanionMove = 'acknowledge' | 'answer' | 'clarify' | 'reflect' | 'repair' | 'protect'
 export type CompanionStance = 'plain' | 'comfort' | 'steady' | 'encourage' | 'celebrate' | 'surprise'
 
-export const COMPANION_VERSION = 'sobia-companion-v9'
+export const COMPANION_VERSION = 'sera-companion-202612'
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value))
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const smooth = (value: number) => { const t = clamp01(value); return t * t * (3 - 2 * t) }
 
 // orient, care, focus, affiliation and permitted smile
 const ranges = {
-  RoutineInformation: [.26, .12, .13, .24, .18],
-  AttunedListening: [.62, .48, .26, .64, .22],
-  ExploratoryInquiry: [.98, .39, .58, .32, .10],
-  PerspectiveReflection: [.69, .57, .89, .30, .06],
-  CompassionateComfort: [.21, .99, .48, .78, 0],
-  GroundingSupport: [.19, .69, .62, .67, 0],
-  CollaborativeEmpowerment: [.76, .31, .29, .86, .57],
-  SharedPositive: [.94, .18, .09, 1, .98],
-  SharedSurprise: [1, .68, .16, .34, .10],
+  plain: [.53, .27, .35, .52, .20],
+  comfort: [.21, .99, .48, .78, 0],
+  steady: [.19, .69, .62, .67, 0],
+  encourage: [.76, .31, .29, .86, .57],
+  celebrate: [.94, .18, .09, 1, .98],
+  surprise: [1, .68, .16, .34, .10],
 } as const
-type CompanionState = keyof typeof ranges | 'RelationshipRepair' | 'SafetyBoundary'
+type CompanionState = 'RoutineInformation' | 'AttunedListening' | 'ExploratoryInquiry' | 'PerspectiveReflection'
+  | 'CompassionateComfort' | 'GroundingSupport' | 'CollaborativeEmpowerment' | 'SharedPositive' | 'SharedSurprise'
+  | 'RelationshipRepair' | 'SafetyBoundary'
 export function companionState(move: CompanionMove, stance: CompanionStance): CompanionState {
   if (move === 'repair') return 'RelationshipRepair'
   if (move === 'protect') return 'SafetyBoundary'
@@ -65,20 +64,17 @@ export function sampleCompanionFace(performance: Performance, now: number, accen
   const weights: Record<string, number> = {}
   const age = Math.max(0, now-performance.started)
   const intensity = clamp01(performance.intensity)
-  if (state === 'RelationshipRepair' || state === 'SafetyBoundary') {
-    // Unity uses its authored static state profiles for these two states.
-    // Keep its small brow/eye cue and leave oral A2F channels alone in speech.
-    const repair = state === 'RelationshipRepair'
+  if (state === 'SafetyBoundary') return weights
+  if (state === 'RelationshipRepair') {
     const strength = intensity*smooth(age/.32)
-    weights.browInnerUp = strength*(repair ? .12 : .08)
+    weights.browInnerUp = strength*.12
     for (const side of ['Left','Right']) {
-      if (repair) weights['eyeSquint'+side] = strength*.05
-      else weights['browDown'+side] = strength*.08
-      if (!speaking) weights['mouthPress'+side] = strength*(repair ? .04 : .08)
+      weights['eyeSquint'+side] = strength*.05
+      if (!speaking) weights['mouthPress'+side] = strength*.04
     }
     return weights
   }
-  const [orientMax, careMax, focusMax, affiliateMax, smileMax] = ranges[state]
+  const [orientMax, careMax, focusMax, affiliateMax, smileMax] = ranges[stance]
   const question = move === 'clarify'
   const reflection = move === 'reflect'
   const caring = stance === 'comfort'
@@ -90,15 +86,33 @@ export function sampleCompanionFace(performance: Performance, now: number, accen
   const rise = (surprise ? .19 : caring || steady ? .48 : .32)*tempo
   const hold = (.18+.32*soft)*tempo
   const fall = (surprise ? .48 : .74+.34*soft)*tempo
-  const orientEnv = motionEnvelope(age,0,rise,hold,fall,.18,accent,boundary)
-  const knitEnv = motionEnvelope(age,.035*tempo,rise*1.12,hold,fall,.37,accent*.65,boundary)
-  const cheekEnv = motionEnvelope(age,.09*tempo,rise*1.26,hold,fall,.52,accent*.44,boundary)
-
-  const orient = clamp01(orientMax + (question ? .43 : 0))*lerp(.12,1,open)*orientEnv
+  const supportive = caring || steady
+  const celebrate = stance === 'celebrate'
+  const orientEnv = motionEnvelope(age,0,rise,hold,fall,surprise ? .08 : .20,accent,boundary)
+  let knitEnv = motionEnvelope(age,.035*tempo,rise*1.12,hold,fall,supportive ? .64 : .34,accent*.65,boundary*.62)
+  let cheekEnv = motionEnvelope(age,.09*tempo,rise*1.26,hold,supportive ? 1.55*tempo : fall,
+    surprise ? .22 : supportive ? .82 : .56,accent*.44,boundary*.38)
+  const ease = (a: number, b: number) => smooth((age-a)/(b-a))
+  if (supportive) {
+    const end = 6.8 + 1.6*style.tempo
+    const soften = 1 - .75*accent
+    knitEnv *= 1 - soften*(.29*ease(.65*tempo,2.35*tempo) + .19*ease(2.1,end))
+    cheekEnv *= 1 - .36*soften*ease(1.55,end+.5)
+  }
+  let orientLimit = clamp01(orientMax + (question ? .43 : 0))
+  if (move === 'answer') orientLimit = lerp(orientLimit,1,.16)
+  let orient = orientLimit*lerp(.12,1,open)*orientEnv
+  if (surprise) orient = Math.max(orient,intensity*orientEnv)*(1-ease(.55,1.35))
   const care = careMax*lerp(1,.18,soft)*knitEnv
   const focus = clamp01(focusMax + (reflection ? .42 : 0))*lerp(1,.10,open)*knitEnv
-  const affiliation = affiliateMax*lerp(.17,1,soft)*cheekEnv
-  const smile = smileMax*lerp(.38,1,soft)*cheekEnv
+  let affiliation = affiliateMax*lerp(.17,1,soft)*cheekEnv
+  if (move === 'acknowledge' && !surprise) affiliation = clamp01(affiliation*1.10)
+  const cornerEnv = motionEnvelope(age,.14*tempo,rise*1.35,hold,fall*1.18,celebrate ? .78 : .40,accent*.18,boundary*.2)
+  let smile = smileMax*lerp(.38,1,soft)*cornerEnv
+  if (celebrate) {
+    smile = Math.max(smile,smileMax*intensity*cornerEnv)
+    affiliation = Math.max(affiliation,.80*intensity*cheekEnv)
+  }
   const side = style.side*(question ? .86 : .62)
   const openness = orient*(surprise ? .92 : .60) - (.52*affiliation+.32*focus)
   weights.browInnerUp = clamp01(care+.12*orient)
@@ -120,14 +134,48 @@ export function sampleCompanionFace(performance: Performance, now: number, accen
 
 export class CompanionFace {
   current: Performance | null = null
+  private lastRendered = -Infinity
+  private lastWeights: Record<string,number> = {}
+  private outgoing: Record<string,number> = {}
+
+  sample(now: number, accent: number, boundary: number, speaking: boolean) {
+    const face = this.current
+    if (!face) return null
+    if (!speaking) {
+      const hold = face.move === 'clarify' ? .45 : .16
+      const gain = 1 - smooth((now-this.lastRendered-hold)/1.65)
+      if (!gain || face.move === 'repair' || face.move === 'protect') {
+        this.current = null
+        return null
+      }
+      return Object.fromEntries(Object.entries(this.lastWeights).map(([key,value])=>[key,value*gain]))
+    }
+    const weights = sampleCompanionFace(face,now,accent,boundary,speaking)
+    const age = now - face.started
+    for (const [key,value] of Object.entries(this.outgoing)) {
+      if ((face.stance === 'comfort' || face.stance === 'steady') && key.startsWith('mouth')) continue
+      weights[key] = lerp(value,weights[key]??0,smooth(age/(key.startsWith('brow') ? .16 : .28)))
+    }
+    if (age >= .28) this.outgoing = {}
+    this.lastRendered = now
+    this.lastWeights = weights
+    return weights
+  }
+
   private previous = new Map<CompanionState, Style[]>()
 
   start(turn: string, move: CompanionMove, stance: CompanionStance, intensity: number, now: number) {
     const state = companionState(move, stance)
     const current = this.current
-    if (current?.turn === turn && current.state === state) {
+    if (current?.turn === turn && current.move === move && current.stance === stance) {
       Object.assign(current, {move, stance, intensity})
       return false
+    }
+    this.outgoing = {}
+    if (current?.turn === turn) {
+      if (move !== 'protect' && move !== 'repair') this.outgoing = this.lastWeights
+      this.current = {...current,move,stance,state,intensity,started:now}
+      return true
     }
     const history = this.previous.get(state) ?? []
     let seed = seedFor(turn + ':' + state)

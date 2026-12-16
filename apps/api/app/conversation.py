@@ -10,12 +10,11 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pydantic import ValidationError
-
 import httpx
 from websockets.asyncio.client import connect
 
 from .models import AffectIntent
+from .sera import DIALOGUE, SeraAffect, planning_context
 from .perception import UserObservation, OBSERVATION_POLICY
 from .realtime_caption import RealtimeCaption
 
@@ -54,24 +53,7 @@ AFFECT_TOOL = {
         "This is not a diagnosis or durable statement about the user. Call exactly once "
         "before the avatar speaks."
     ),
-    "parameters": {
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["emotion", "intensity"],
-        "properties": {
-            "emotion": {
-                "type": "string",
-                "enum": ["angry", "disgust", "fear", "happy", "neutral", "sad", "surprise", "contempt"],
-                "description": "The avatar's turn-local display affect.",
-            },
-            "intensity": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1,
-                "description": "Visible expression strength; use restrained values for supportive dialogue.",
-            },
-        },
-    },
+    "parameters": SeraAffect.model_json_schema(),
 }
 
 
@@ -139,7 +121,7 @@ class OllamaConversation(ConversationProvider):
             "You are an explicitly AI-generated private avatar in a live conversation. "
             "Answer in the user's language, concisely and warmly. Never claim to be human. "
             "Do not help impersonation, misuse of likenesses, or sexual content involving minors. "
-            f"Persona: {persona}"
+            f"{DIALOGUE}\nPersona: {persona}"
         )
         if user_observation and user_observation.context():
             system += "\n" + OBSERVATION_POLICY + user_observation.context()
@@ -188,7 +170,7 @@ class OpenAIRealtimeConversation(ConversationProvider):
             "or sexual content involving minors. "
             "When requested to call set_avatar_affect, choose the "
             "avatar's response expression, not a diagnosis or stored emotion of the user. "
-            f"Persona: {persona}"
+            f"{DIALOGUE}\nPersona: {persona}"
         )
         instructions = f"{base}\n\nSession instruction (follow when it does not conflict with safety or the spoken reply limit):\n{session_instruction.strip()}" if session_instruction and session_instruction.strip() else base
         return f"{instructions}\n\n{SPOKEN_REPLY_LIMIT}"
@@ -226,26 +208,14 @@ class OpenAIRealtimeConversation(ConversationProvider):
             return None
         return state[1], state[2]
 
-    @staticmethod
-    def _parse_affect(arguments: object) -> AffectIntent:
-        """Parse the only model-authored control surface for a turn."""
-
-        if not isinstance(arguments, str):
-            raise RuntimeError("Realtime affect tool returned non-string arguments")
-        try:
-            payload = json.loads(arguments)
-            return AffectIntent.model_validate(payload)
-        except (json.JSONDecodeError, ValidationError) as error:
-            raise RuntimeError("Realtime affect tool returned an invalid affect") from error
-
-    async def _request_affect(self, socket: object, instructions: str | None = None) -> tuple[AffectIntent, str]:
+    async def _request_affect(self, socket: object, instructions: str | None = None) -> tuple[SeraAffect, str]:
         """Run the required compact tool phase before audio generation."""
 
         await socket.send(json.dumps({"type": "response.create", "response": {
             "tool_choice": {"type": "function", "name": AFFECT_TOOL_NAME},
             **({"instructions": instructions} if instructions else {}),
         }}))  # type: ignore[union-attr]
-        pending: tuple[AffectIntent, str] | None = None
+        pending: tuple[SeraAffect, str] | None = None
         while True:
             raw = await asyncio.wait_for(socket.recv(), timeout=12)  # type: ignore[union-attr]
             event = json.loads(raw)
@@ -259,7 +229,7 @@ class OpenAIRealtimeConversation(ConversationProvider):
                 call_id = event.get("call_id")
                 if not isinstance(call_id, str):
                     raise RuntimeError("Realtime affect tool omitted call_id")
-                pending = self._parse_affect(event.get("arguments")), call_id
+                pending = SeraAffect.from_tool(event.get("arguments")), call_id
                 continue
             if event_type == "response.output_item.done":
                 item = event.get("item")
@@ -267,7 +237,7 @@ class OpenAIRealtimeConversation(ConversationProvider):
                     call_id = item.get("call_id")
                     if not isinstance(call_id, str):
                         raise RuntimeError("Realtime affect tool omitted call_id")
-                    pending = self._parse_affect(item.get("arguments")), call_id
+                    pending = SeraAffect.from_tool(item.get("arguments")), call_id
                     continue
             if event_type in {"response.done", "response.completed"}:
                 if pending is not None:
@@ -321,9 +291,11 @@ class OpenAIRealtimeConversation(ConversationProvider):
                 if affect_override is None:
                     affect_started = time.perf_counter()
                     trace('tool.started', name=AFFECT_TOOL_NAME)
-                    affect, call_id = await self._request_affect(socket, turn_instructions)
+                    instructions = turn_instructions or self._instructions(persona, session_instruction)
+                    proposal, call_id = await self._request_affect(socket, instructions + "\n" + planning_context(user_text))
+                    affect = proposal.resolve(user_text)
                     affect_elapsed_ms = round((time.perf_counter() - affect_started) * 1_000)
-                    trace('tool.completed', name=AFFECT_TOOL_NAME, call_id=call_id, arguments=affect.model_dump(), elapsed_ms=affect_elapsed_ms)
+                    trace('tool.completed', name=AFFECT_TOOL_NAME, call_id=call_id, arguments=proposal.model_dump(), applied=affect.model_dump(), elapsed_ms=affect_elapsed_ms)
                     # Acknowledge the completed local tool. The model then keeps
                     # the function item in its turn context while generating its
                     # ordinary audio reply; the renderer receives the same affect.
@@ -332,11 +304,11 @@ class OpenAIRealtimeConversation(ConversationProvider):
                         "item": {
                             "type": "function_call_output",
                             "call_id": call_id,
-                            "output": json.dumps({"accepted": True}),
+                            "output": json.dumps({"accepted": True, "applied": affect.model_dump()}),
                         },
                     }))
                     # Keep the session's audio modality for the continuation.
-                    await socket.send(json.dumps({"type": "response.create", **({"response": response_options} if response_options else {})}))
+                    await socket.send(json.dumps({"type": "response.create", "response": {"tool_choice": "none", **response_options}}))
                 else:
                     # Manual evaluation deliberately avoids the affect function
                     # call: this keeps its token/latency path out of the test.

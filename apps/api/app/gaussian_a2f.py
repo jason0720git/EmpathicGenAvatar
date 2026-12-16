@@ -1,6 +1,6 @@
 """Streaming NVIDIA ACE Audio2Face-3D -> canonical ARKit animation.
 
-Uses the documented controller v1 wire contract (NIM 1.3 and 2.0), with a
+Uses the documented controller v1 wire contract (SERA native SDK bridge or configured ACE service), with a
 private, minimal protobuf descriptor so no generated code or Unity install is
 needed. Unknown protocol fields are left to protobuf's normal forward-compatible
 handling. This module never substitutes synthetic lip motion for failed A2F.
@@ -190,7 +190,7 @@ class PCM16Resampler:
 
 
 class A2FClient:
-    def __init__(self, endpoint: str = "localhost:52000", *, timeout_seconds: float = 180.0,
+    def __init__(self, endpoint: str, *, timeout_seconds: float = 180.0,
                  connect_timeout_seconds: float = 3.0, trace: TraceCallback | None = None):
         parsed = urlsplit(endpoint if "://" in endpoint else "http://" + endpoint)
         if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password or parsed.path not in ("", "/"):

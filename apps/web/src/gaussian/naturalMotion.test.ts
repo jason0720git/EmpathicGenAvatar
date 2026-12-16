@@ -25,15 +25,19 @@ it('varies upper face through a phrase while preserving selected affect and lip 
   expect(samples.every(s=>s.weights.mouthSmileLeft>0 && s.weights.jawOpen===.37)).toBe(true)
 })
 
-it('doubles the natural blink pulse to 380ms without doubling its frequency',()=>{
-  const motion = new NaturalMotion(); const closed:number[]=[]
-  for(let i=0;i<600;i++) {
-    const result=motion.apply(frame,i/100,false)
-    if(result.weights.eyeBlinkLeft>0.00001) closed.push(i/100)
+it('schedules SERA blinks relative to playback, with shorter intervals during speech',()=>{
+  for (const speaking of [true,false]) {
+    const motion = new NaturalMotion()
+    const lids=Array.from({length:500},(_,i)=>motion.apply(frame,100+i/100,speaking).weights.eyeBlinkLeft)
+    const first=lids.findIndex(value=>value>0)
+    const end=lids.findIndex((value,i)=>i>first && value===0)
+    expect(first).toBeGreaterThanOrEqual(speaking?90:140)
+    expect(first).toBeLessThanOrEqual(speaking?162:242)
+    expect(end-first).toBeGreaterThanOrEqual(15)
+    expect(end-first).toBeLessThanOrEqual(26)
+    motion.resetPolicy()
+    expect(motion.apply(frame,300,speaking).weights.eyeBlinkLeft).toBe(0)
   }
-  const first=closed.filter(t=>t<3)
-  expect(first[first.length-1]-first[0]).toBeCloseTo(.36,2)
-  expect(closed.some(t=>t>3&&t<4.9)).toBe(false)
 })
 it('full-strength emotion has sustained near-maximum peaks through the motion layer',()=>{
   const motion=new NaturalMotion();let peak=0

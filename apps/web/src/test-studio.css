@@ -42,3 +42,6 @@
 .live-controls fieldset { border: 0; padding: 4px 0; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
 .live-controls label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .live-controls input { width: 100%; }
+
+.test-toolbar .studio-link { font-size: 14px; color: #c9b6ff; text-decoration: none; }
+.test-toolbar .studio-link:hover { text-decoration: underline; }

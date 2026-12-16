@@ -22,13 +22,14 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .gaussian_a2f import A2FClient
+from .native_a2f import NativeA2F
 from .gaussian_behavior import BehaviorController
 from .gaussian_realtime import RealtimeVoice, BehaviorIntent
 from .gaussian_store import AvatarFiles, SessionLog, checked_id, session_archive, utc_now, validate_asset_zip
 from .perception import PerceptionClient
 from .gaussian_review import summary as session_summary
 
-CONTROLLER = "sobia-gaussian-v9"
+CONTROLLER = "sera-companion-202612"
 
 
 class SessionIn(BaseModel):
@@ -66,7 +67,8 @@ def create_gaussian_app(root: Path | None = None, api_key: str | None = None) ->
     files = AvatarFiles(data)
     key = api_key if api_key is not None else os.getenv("OPENAI_API_KEY", "")
     model = os.getenv("OPENAI_REALTIME_MODEL", "gpt-realtime-2.1-mini")
-    a2f_endpoint = os.getenv("GAUSSIAN_A2F_ENDPOINT", "127.0.0.1:52000")
+    a2f_endpoint = os.getenv("GAUSSIAN_A2F_ENDPOINT", "").strip()
+    native = None if a2f_endpoint else NativeA2F()
     generator_url = os.getenv("GAUSSIAN_GENERATOR_URL", "http://127.0.0.1:8040").rstrip("/")
     generator_root = os.getenv("GAUSSIAN_GENERATOR_DATA_DIR", "/gaussian-data").rstrip("/")
     sessions: dict[str, dict] = {}
@@ -76,16 +78,24 @@ def create_gaussian_app(root: Path | None = None, api_key: str | None = None) ->
 
     @asynccontextmanager
     async def lifespan(app):
+        nonlocal a2f_endpoint
         for avatar in files.list():
             if avatar["status"] == "preparing":
                 avatar.update(status="error", error="생성 작업이 서버 재시작으로 중단되었습니다. 사진을 다시 업로드해 주세요.")
                 files.save(avatar)
-        yield
-        for room in list(active_rooms.values()):
-            await room.close()
-        for task in jobs:
-            task.cancel()
-        await asyncio.gather(*jobs, return_exceptions=True)
+        try:
+            if native:
+                await native.start()
+                a2f_endpoint = native.endpoint
+            yield
+        finally:
+            for room in list(active_rooms.values()):
+                await room.close()
+            for task in jobs:
+                task.cancel()
+            await asyncio.gather(*jobs, return_exceptions=True)
+            if native:
+                await native.close()
 
     app = FastAPI(title="Gaussian Avatar Lab", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=list(origins), allow_methods=["GET", "POST"], allow_headers=["*"])
@@ -127,7 +137,10 @@ def create_gaussian_app(root: Path | None = None, api_key: str | None = None) ->
 
     @app.get("/gaussian-api/health")
     async def health():
-        a2f, generator = await asyncio.gather(A2FClient(a2f_endpoint).health(), generator_health())
+        if native:
+            a2f, generator = native.health(), await generator_health()
+        else:
+            a2f, generator = await asyncio.gather(A2FClient(a2f_endpoint).health(), generator_health())
         return {"openai": {"ready": bool(key), "model": model, "status": "configured" if key else "missing_key"},
                 "a2f": a2f, "generator": generator, "renderer": "GaussianAvatars 306 FLAME / LAM 3DGS WebGL",
                 "logging": {"enabled": True, "path": str(data / "sessions"), "audio": True, "transcripts": True},
@@ -232,9 +245,12 @@ def create_gaussian_app(root: Path | None = None, api_key: str | None = None) ->
                     response.raise_for_status()
             except Exception:
                 raise HTTPException(503, "공식 GPU 렌더러를 시작해 주세요 (8041).")
+        if body.mode != "preview" and native and not native.health()["ready"]:
+            raise HTTPException(503, native.health()["error"])
         session_id = uuid.uuid4().hex[:24]
         config = {"id": session_id, **body.model_dump(), "created_at": utc_now(), "model": model,
-                  "a2f_endpoint": a2f_endpoint, "avatar_sha256": selected.get("asset_sha256"),
+                  "a2f_endpoint": a2f_endpoint, "a2f_provider": native.provider if native else "configured",
+                  "avatar_sha256": selected.get("asset_sha256"),
                   "audio_format": "mono pcm16le 24000Hz", "controller": CONTROLLER,
                   "avatar_engine": selected.get("kind", "lam"), "render_driver": "a2f-arkit-to-flame-v1" if selected.get("kind") == "official_live" else "lam-arkit"}
         log = SessionLog(data / "sessions", session_id, config)

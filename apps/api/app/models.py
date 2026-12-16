@@ -81,7 +81,7 @@ class TurnTelemetryIn(BaseModel):
     event: Literal[
         "turn_submitted", "turn_response", "socket_open", "first_packet",
         "first_video_decoded", "playback_started", "playback_ended",
-        "jpeg_decode_failed", "video_pts_gap",
+        "jpeg_decode_failed", "video_pts_gap", "stream_timing",
         "socket_error", "socket_closed", "playout_drift", "render_requested", "first_frame_presented", "visual_transition",
     ]
     elapsed_ms: int = Field(ge=0, le=300_000)
@@ -141,7 +141,8 @@ class MotionPlan(BaseModel):
     expression_test: bool = False
     expression_render_mode: ExpressionRenderMode = "speech_safe"
     head: HeadPose = Field(default_factory=HeadPose)
-    temporal_policy: Literal["steady", "sobia"] = "steady"
+    temporal_policy: Literal["steady", "sobia", "sera"] = "steady"
+    stance: Literal["plain", "comfort", "steady", "encourage", "celebrate", "surprise"] | None = None
     gaze: GazeIntent = Field(default_factory=GazeIntent)
     nod: NodIntent | None = None
 

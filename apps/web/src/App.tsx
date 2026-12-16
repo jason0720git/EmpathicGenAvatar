@@ -158,7 +158,8 @@ function initials(name: string) {
 }
 
 export default function App() {
-  const [mode, setMode] = useState<'wav_test' | 'realtime'>('wav_test')
+  const [mode, setMode] = useState<'wav_test' | 'realtime'>(() =>
+    new URLSearchParams(window.location.search).get('mode') === 'realtime' ? 'realtime' : 'wav_test')
   const [avatars, setAvatars] = useState<Avatar[]>([])
   const [selected, setSelected] = useState('demo-seoyeon')
   const [error, setError] = useState('')
@@ -176,6 +177,8 @@ export default function App() {
       </div>
       <select aria-label="아바타 선택" value={avatar?.id ?? ''} onChange={event => setSelected(event.target.value)}>{avatars.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
       <span>Ditto Realtime · TensorRT 10</span>
+      {['127.0.0.1','localhost'].includes(window.location.hostname) &&
+        <a href="http://127.0.0.1:5174/gaussian" className="studio-link">3DGS 스튜디오 →</a>}
     </header>
     {error && <p role="alert">{error}</p>}
     {avatar && <LiveRoom key={`${avatar.id}-${mode}`} avatar={avatar} method="ditto_realtime_trt10" sessionInstruction={SEOYEON_SESSION_INSTRUCTION} mode={mode} apiOnline onExit={() => setMode('wav_test')} />}
@@ -1228,7 +1231,7 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
           <div className="video-bottom"><div className="avatar-nameplate"><span className="avatar-mini">{initials(avatar.name)}</span><div><strong>{avatar.name}</strong><small>{avatar.persona}</small></div></div><div className="engine-badge"><span className="metric-dot mint" /> {avatar.engine === 'remote' ? method === 'ditto_realtime_trt10' ? 'Ditto TRT 10 · GPU' : method === 'ditto_realtime_fast' ? 'Ditto Fast Lane · GPU' : method === 'ditto_realtime' ? 'Ditto Realtime · GPU' : 'Ditto Default · GPU' : '브라우저 미리보기'}</div></div>
         </div>
         <div className="affect-control" aria-label="표정 테스트 제어">
-          <div className="affect-control-head"><span>감정 · 강도</span><small>{wavTest ? (affectMode === 'auto' ? '얼굴 관측 → 표정 · 진단 강도 65% · API 토큰 없음' : '고정 WAV · API 토큰 사용 없음') : affectMode === 'auto' ? 'Auto' : 'Manual'}</small></div>
+          <div className="affect-control-head"><span>감정 · 강도</span><small>{wavTest ? (affectMode === 'auto' ? '얼굴 관측 → 표정 · 진단 강도 65% · API 토큰 없음' : '고정 WAV · API 토큰 사용 없음') : affectMode === 'auto' ? 'SERA · Auto' : 'Manual'}</small></div>
           {method==='ditto_realtime_trt10'&&<LiveControls socket={realtimeActive?realtimeSocketRef.current:null} displayedPts={()=>displayedPtsRef.current} baseline={liveMotionRef.current}/>}
           <div className="nonverbal-controls">
             <label>발화 시선 <select aria-label="발화 시선" value={gazeTest} disabled={state !== 'ready'} onChange={event => setGazeTest(event.target.value as typeof gazeTest)}>

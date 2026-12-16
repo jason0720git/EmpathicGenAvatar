@@ -5,7 +5,7 @@ try {
     powershell -NoProfile -ExecutionPolicy Bypass -File workers/perception/start.ps1 -Camera $Camera
     if ($LASTEXITCODE -ne 0) { throw 'Face service startup failed.' }
     if ($Build) {
-        docker compose -f docker-compose.yml -f docker-compose.gpu.yml build api web
+        docker compose -f docker-compose.yml -f docker-compose.gpu.yml build api web avatar-worker-trt10 avatar-worker-realtime avatar-worker
         if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
     }
     docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d

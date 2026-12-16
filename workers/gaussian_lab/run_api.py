@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 root = Path(__file__).resolve().parents[2]
-allowed = {"OPENAI_API_KEY", "OPENAI_REALTIME_MODEL", "GAUSSIAN_A2F_ENDPOINT", "GAUSSIAN_GENERATOR_URL", "GAUSSIAN_DATA_DIR"}
+allowed = {"OPENAI_API_KEY", "OPENAI_REALTIME_MODEL", "GAUSSIAN_A2F_ENDPOINT", "SERA_NATIVE_A2F_PACKAGE", "GAUSSIAN_GENERATOR_URL", "GAUSSIAN_DATA_DIR"}
 env = root / ".env"
 if env.is_file():
     for raw in env.read_text(encoding="utf-8-sig").splitlines():

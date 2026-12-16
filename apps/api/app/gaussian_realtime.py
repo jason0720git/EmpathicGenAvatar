@@ -10,6 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Literal
 from websockets.asyncio.client import connect
 
+from .sera import DIALOGUE, MIN_CONFIDENCE, Move, Stance, SeraAffect, planning_context
+
 
 class HeadIntent(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
@@ -43,8 +45,8 @@ class BehaviorIntent(BaseModel):
     intensity: float = Field(default=0.25, ge=0, le=1)
     intent: Literal["attentive", "supportive", "encouraging", "celebrating", "explaining"] = "attentive"
     nod: bool = False
-    move: Literal["acknowledge", "answer", "clarify", "reflect", "repair", "protect"] | None = None
-    stance: Literal["plain", "comfort", "steady", "encourage", "celebrate", "surprise"] | None = None
+    move: Move | None = None
+    stance: Stance | None = None
     confidence: float | None = Field(default=None, ge=0, le=1)
     head: HeadIntent = Field(default_factory=HeadIntent)
     gaze: GazeIntent = Field(default_factory=GazeIntent)
@@ -61,27 +63,34 @@ class BehaviorIntent(BaseModel):
         return value
 
 
+class GaussianProposal(SeraAffect):
+    head: HeadIntent = Field(default_factory=HeadIntent)
+    gaze: GazeIntent = Field(default_factory=GazeIntent)
+
+    def to_behavior(self, user_text: str) -> BehaviorIntent:
+        plan = self.resolve(user_text)
+        locked = plan.move in ("repair", "protect") or plan.confidence < MIN_CONFIDENCE
+        gain = 0 if locked else .32 + .44 * plan.intensity
+        intent = {"comfort": "supportive", "steady": "supportive", "encourage": "encouraging",
+                  "celebrate": "celebrating"}.get(plan.stance, "explaining")
+        return BehaviorIntent(
+            emotion=plan.emotion, intensity=plan.intensity, intent=intent,
+            move=None if plan.demonstration else plan.move,
+            stance=None if plan.demonstration else plan.stance,
+            confidence=plan.confidence, nod=plan.allows_receipt,
+            head=HeadIntent() if locked else self.head,
+            gaze=GazeIntent(x=self.gaze.x * gain, y=self.gaze.y * gain),
+        )
+
+
 TOOL = {"type": "function", "name": "set_avatar_behavior",
-        "description": "Plan the avatar's empathetic display before speaking. Choose response intent and a restrained visible emotion appropriate to the user's words and context, not automatic emotion mirroring. Do not smile at distress or loss. Never diagnose the user.",
-        "parameters": {"type": "object", "additionalProperties": False,
-                       "required": ["emotion", "intensity", "intent", "nod"],
-                       "properties": {
-                           "emotion": {"type": "string", "enum": ["neutral", "happy", "sad", "angry", "fear", "surprise", "disgust", "contempt"]},
-                           "intensity": {"type": "number", "minimum": 0, "maximum": 1},
-                           "intent": {"type": "string", "enum": ["attentive", "supportive", "encouraging", "celebrating", "explaining"]},
-                           "nod": {"type": "boolean"}}}}
+        "description": "Select the avatar's display before speaking. Keep head angles small and gaze mostly direct.",
+        "parameters": GaussianProposal.model_json_schema()}
 
 INSTRUCTIONS = """You are an explicitly AI-generated avatar and a warm Korean conversation partner.
 Answer naturally in the user's language in at most two short sentences. Do not narrate tool use.
-Before every spoken reply call set_avatar_behavior exactly once. Select a suitable empathetic response intent and visible expression. User facial cues, if supplied, are uncertain appearance observations, not an emotion diagnosis; their words take priority. Sadness or distress calls for restrained attention and concern, not a default smile. Empathy need not mirror the user's emotion.
-The controller, not you, owns low-level facial motion. Never claim to be human or a clinician.
-Choose a clearly visible but appropriate intensity (usually 0.55-0.85 for emotional replies).
-Head angles are degrees. Use only head.pitch (up/down), head.yaw (left/right), and head.roll (sideways tilt); never output a head.tilt key. Keep angles small and mostly direct eye contact.
-Include move, stance, and confidence (0..1) for every auto plan. Move describes the conversational action (acknowledge, answer, clarify, reflect, repair, protect). Stance describes how to deliver it (plain, comfort, steady, encourage, celebrate, surprise). Prefer plain for factual answers, comfort for loss, steady under stress. Repair and protect take precedence over positive affect. Choose response-appropriate behavior rather than copying the speaker's expression. If unsure, lower confidence. Nod is a top-level boolean; request one only for a meaningful acknowledgment, not by default when speech begins.
-For direct expression requests, show the requested emotion. For distress, choose concern/support rather than a smile.
-"""
-
-TOOL["parameters"] = BehaviorIntent.model_json_schema()
+User facial cues are uncertain observations. Their words take priority. Do not claim to be human or a clinician.
+Head pitch, yaw and roll are in degrees. The controller decides when to nod.""" + "\n" + DIALOGUE
 
 
 class RealtimeVoice:
@@ -100,16 +109,6 @@ class RealtimeVoice:
             raise RuntimeError("Realtime socket is not connected")
         self.trace("realtime.send", {"event": event})
         await self.socket.send(json.dumps(event))
-
-    def parse_behavior(self, arguments: str) -> BehaviorIntent:
-        raw = json.loads(arguments)
-        chosen = BehaviorIntent.model_validate(raw)
-        aliases = []
-        if isinstance(raw, dict) and isinstance(raw.get("head"), dict):
-            aliases = [key for key in ("tilt", "nod") if key in raw["head"]]
-        if aliases:
-            self.trace("behavior.normalized", {"head_aliases": aliases, "canonical": chosen.model_dump()})
-        return chosen
 
     async def receive(self, timeout: float = 35) -> dict:
         event = json.loads(await asyncio.wait_for(self.socket.recv(), timeout=timeout))
@@ -224,8 +223,8 @@ class RealtimeVoice:
         else:
             await self.send({"type": "response.create", "response": {
                 "tool_choice": {"type": "function", "name": TOOL["name"]},
-                "instructions": INSTRUCTIONS + ("\nCurrent uncertain appearance cues: " + observation if observation else "")}})
-            chosen = None
+                "instructions": INSTRUCTIONS + "\n" + planning_context(user_text) + ("\nCurrent uncertain appearance cues: " + observation if observation else "")}})
+            proposal = None
             call_id = None
             while True:
                 event = await self.receive()
@@ -233,17 +232,21 @@ class RealtimeVoice:
                 if event["type"] == "response.output_item.done":
                     item = event.get("item", {})
                     if item.get("type") == "function_call" and item.get("name") == TOOL["name"]:
-                        chosen = self.parse_behavior(item.get("arguments", "{}"))
+                        proposal = GaussianProposal.from_tool(item.get("arguments", "{}"))
                         call_id = item["call_id"]
                 if event["type"] == "response.function_call_arguments.done" and event.get("name") == TOOL["name"]:
-                    chosen = self.parse_behavior(event.get("arguments", "{}"))
+                    proposal = GaussianProposal.from_tool(event.get("arguments", "{}"))
                     call_id = event["call_id"]
                 if event["type"] == "response.done":
                     if event.get("response", {}).get("status") not in {"completed", None}:
                         raise RuntimeError("Realtime behavior response failed: " + json.dumps(event.get("response", {}).get("status_details")))
                     break
-            if chosen is None or call_id is None:
+            if proposal is None or call_id is None:
                 raise RuntimeError("Realtime did not return a valid behavior plan")
+            # Only the matching committed microphone item may supply evidence.
+            # If its transcript has not arrived, do not defer or replay a celebration.
+            chosen = proposal.to_behavior(user_text)
+            self.trace("behavior.sera", {"proposal": proposal.model_dump(), "applied": chosen.model_dump()})
             await on_intent(chosen)
             await self.send({"type": "conversation.item.create", "item": {
                 "type": "function_call_output", "call_id": call_id, "output": json.dumps({"applied": True, **chosen.model_dump()})}})

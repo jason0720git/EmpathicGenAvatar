@@ -1,7 +1,7 @@
 const clamp = (v:number) => Math.max(0,Math.min(1,v))
 const approach = (a:number,b:number,dt:number,tau:number) => a+(b-a)*(1-Math.exp(-dt/tau))
 
-/** Playback-clock adaptation of SOBIA's CausalProsodyTracker.
+/** Playback-clock adaptation of SERA's CausalProsodyTracker.
  * Input is the server's normalized 20ms audio energy, not raw microphone RMS.
  * No text sentiment inference and no access to future audio samples. */
 export class CausalProsody {

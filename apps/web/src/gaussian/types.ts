@@ -1,5 +1,5 @@
 import type { CompanionMove, CompanionStance } from './companionFace'
-import type { PolicyDiagnostics } from './sobiaPolicy'
+import type { PolicyDiagnostics } from './seraPolicy'
 
 export type SourceCamera = { version: string; position: number[]; target: number[]; up: number[]; fov: number; aspect: number }
 export type Avatar = {
@@ -10,7 +10,7 @@ export type Avatar = {
 }
 export type Health = {
   openai: { ready: boolean; model?: string; error?: string };
-  a2f: { ready: boolean; endpoint?: string; error?: string };
+  a2f: { ready: boolean; provider?: string; endpoint?: string; error?: string };
   generator: { ready: boolean; detail?: string };
   logging: { enabled: boolean; path?: string }; renderer?: string;
 }

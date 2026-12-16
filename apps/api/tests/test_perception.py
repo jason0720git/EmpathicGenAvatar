@@ -52,7 +52,7 @@ def test_full_turn_context_is_transient_and_manual_skips_tool(tmp_path,manual):
         def __init__(self):self.sent=[];self.events=[]
         def queue(self,tool):
             if tool:
-                self.events += [dict(type='response.function_call_arguments.done',name='set_avatar_affect',call_id='x',arguments='{"emotion":"happy","intensity":0.3}'),dict(type='response.done')]
+                self.events += [dict(type='response.function_call_arguments.done',name='set_avatar_affect',call_id='x',arguments='{"emotion":"happy","intensity":0.3,"move":"answer","stance":"plain","positive_unit":0,"confidence":0.9,"demonstration":false}'),dict(type='response.done')]
             self.events += [dict(type='response.output_audio_transcript.delta',delta='안녕하세요.'),dict(type='response.output_audio.delta',delta=base64.b64encode(bytes(960)).decode()),dict(type='response.done')]
         async def send(self,raw):self.sent.append(json.loads(raw))
         async def recv(self):
@@ -80,7 +80,7 @@ def test_full_turn_context_is_transient_and_manual_skips_tool(tmp_path,manual):
             assert not any(e['type']=='session.update' for e in s.sent)
         tool_events=[p for e,p in traces if e=='tool.completed']
         assert len(tool_events)==(0 if manual else 2)
-        if not manual:assert tool_events[0]['arguments']=={'emotion':'happy','intensity':.3}
+        if not manual:assert tool_events[0]['arguments']['emotion']=='happy' and tool_events[0]['arguments']['intensity']==.3
         inputs=[p for e,p in traces if e=='llm.input']
         assert inputs[0]['facial_context'] and not inputs[1]['facial_context']
         assert all(p['raw_camera_media_sent'] is False for p in inputs)
@@ -92,7 +92,7 @@ def test_tool_gets_response_local_instructions_without_extra_response():
         def __init__(self):
             self.sent=[]
             self.events=iter([
-                {'type':'response.function_call_arguments.done','name':'set_avatar_affect','call_id':'c','arguments':'{"emotion":"happy","intensity":0.4}'},
+                {'type':'response.function_call_arguments.done','name':'set_avatar_affect','call_id':'c','arguments':'{"emotion":"happy","intensity":0.4,"move":"answer","stance":"plain","positive_unit":0,"confidence":0.9,"demonstration":false}'},
                 {'type':'response.done'},
             ])
         async def send(self,s):self.sent.append(json.loads(s))

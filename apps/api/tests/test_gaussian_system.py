@@ -19,6 +19,12 @@ from app.gaussian_realtime import BehaviorIntent, RealtimeVoice
 from app.gaussian_store import SessionLog, validate_asset_zip
 
 
+@pytest.fixture(autouse=True)
+def isolated_service(monkeypatch):
+    # These tests inject fake A2F clients and must not start a real GPU solver.
+    monkeypatch.setenv("GAUSSIAN_A2F_ENDPOINT", "127.0.0.1:1")
+
+
 def test_official_reference_stays_first_and_cannot_start_voice_session(tmp_path):
     from app.gaussian_store import AvatarFiles
     files = AvatarFiles(tmp_path)
@@ -333,7 +339,7 @@ def test_realtime_does_not_commit_unheard_assistant_history(monkeypatch):
         voice = RealtimeVoice("not-sent", "test-model", "marin", "", lambda *_args: None)
         events = iter([
             {"type": "response.function_call_arguments.done", "name": "set_avatar_behavior", "call_id": "tool1",
-             "arguments": json.dumps({"emotion": "sad", "intensity": .4, "intent": "supportive", "nod": False})},
+             "arguments": json.dumps({"emotion": "sad", "intensity": .4, "move": "reflect", "stance": "comfort", "positive_unit": 0, "confidence": .9, "demonstration": False})},
             {"type": "response.done", "response": {"status": "completed"}},
             {"type": "response.created", "response": {"id": "response1"}},
             {"type": "response.output_audio.delta", "delta": base64.b64encode(bytes(4800)).decode()},
@@ -475,7 +481,7 @@ def test_late_previous_audio_transcript_does_not_overwrite_current_user(monkeypa
             {"type": "conversation.item.input_audio_transcription.completed", "item_id": "current-item", "transcript": "현재 질문입니다."},
             {"type": "conversation.item.input_audio_transcription.completed", "item_id": "previous-item", "transcript": "지난 질문입니다."},
             {"type": "response.function_call_arguments.done", "name": "set_avatar_behavior", "call_id": "tool1",
-             "arguments": json.dumps({"emotion": "neutral", "intensity": .2, "intent": "explaining", "nod": False})},
+             "arguments": json.dumps({"emotion": "neutral", "intensity": .2, "move": "answer", "stance": "plain", "positive_unit": 0, "confidence": .9, "demonstration": False})},
             {"type": "response.done", "response": {"status": "completed"}},
             {"type": "response.output_audio.delta", "delta": base64.b64encode(bytes(4800)).decode()},
             {"type": "response.output_audio_transcript.done", "transcript": "답변입니다."},

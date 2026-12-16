@@ -507,3 +507,19 @@ def test_native_motion_defaults_and_original_idle_are_restored():
 def test_direct_handoff_keeps_expression_through_last_native_frame():
     controls = build_ditto_ctrl_info(MotionPlan(expression='happy', intensity=1), 60, hold_expression_end=True)
     assert np.array_equal(controls[30]['delta_exp'], controls[59]['delta_exp'])
+
+
+def test_sera_speech_trajectory_and_receipt_start_after_the_pcm_lead():
+    from app.main import DITTO_TURN_LEAD_FRAMES, NodIntent, sera_residual_gain
+
+    assert sera_residual_gain("surprise", .3, 0) == 1
+    assert sera_residual_gain("surprise", 1.35, 1) == 0
+    assert sera_residual_gain("celebrate", .14, 1) == 0
+    assert sera_residual_gain("celebrate", 3, 0) == .78
+    assert 0 < sera_residual_gain("comfort", 8, 0) < sera_residual_gain("comfort", 8, 1) < 1
+    plan = MotionPlan(temporal_policy="sera", stance="plain", nod=NodIntent(start_ms=0, duration_ms=620))
+    controls = build_ditto_ctrl_info(plan, 90, frame_offset=7, hold_expression_end=True)
+    opening = DITTO_TURN_LEAD_FRAMES + 7
+    assert all(controls[i]["delta_pitch"] == 0 for i in range(opening+1))
+    assert controls[opening+7]["delta_pitch"] > 4
+    assert controls[opening+16]["delta_pitch"] == 0

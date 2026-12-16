@@ -2,6 +2,14 @@
 
 One approved portrait photo can be prepared once and reused for live, AI-labelled voice conversations. This repository is a working product prototype: it includes a polished browser studio, a persistent control API, explicit consent recording, deletion, live-turn orchestration, browser speech fallback, and a swappable GPU avatar-renderer contract.
 
+## SERA live tests on the configured Windows GPU workstation
+
+- Run `./start-local.ps1 -Build` to rebuild the Ditto services and open [Ditto Realtime](http://localhost:4173/?mode=realtime) in Auto mode.
+- Run `./start-gaussian.ps1` for the [3DGS studio](http://127.0.0.1:5174/gaussian) with the 306 renderer and photo generation worker.
+- Run `./start-gaussian.ps1 -NoDocker` for [existing LAM avatars](http://127.0.0.1:5174/gaussian?avatar=lam). Both 3DGS modes use SERA's native Windows James Audio2Face SDK by default.
+
+See the [setup, behavior and measurements](docs/sera-live-20261216.md) and [model comparison](docs/sera-avatar-review-20261216.md).
+
 ## What runs now
 
 `preview` mode runs on a laptop without a GPU:

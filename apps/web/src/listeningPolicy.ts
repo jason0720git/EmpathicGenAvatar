@@ -1,33 +1,65 @@
-// Adapted from SOBIA NoddingPolicy/Settings: acoustic cues, not agreement inference.
+// SERA Companion NoddingPolicy. Accumulate only captured voice, never transcripts.
 export type ListeningCue = 'nod' | 'glance'
+export class CapturedSpeech {
+  voiced = 0
+  pause = 0
+  private sinceCandidate = 0
+  private hadCandidate = false
+  private pauseConsumed = false
+
+  observe(dt: number, talking: boolean) {
+    this.sinceCandidate += dt
+    const resumed = talking && !this.pauseConsumed && this.pause >= .15 && this.pause < .35 && this.voiced >= .65
+    if (talking) {
+      this.voiced += dt
+      this.pause = 0
+      this.pauseConsumed = false
+    } else this.pause += dt
+    if (resumed) return 'short_pause'
+    if (!talking && !this.pauseConsumed && this.voiced >= .65 && this.pause >= .35 && this.pause <= 2.0001) return 'short_pause'
+    if (talking && this.voiced >= 1.6 && (!this.hadCandidate || this.sinceCandidate >= 6)) return 'speech_continuer'
+    return null
+  }
+
+  granted(cue: 'short_pause' | 'speech_continuer') {
+    this.pauseConsumed = cue === 'short_pause'
+    this.hadCandidate = true
+    this.sinceCandidate = 0
+  }
+}
+
 export class ListeningPolicy {
   private previous = -1
-  private voiced = 0
-  private silence = 0
+  private speech = new CapturedSpeech()
   private elapsed = 0
-  private lastNod = -Infinity
   private lastCue = -Infinity
-  private pauseConsumed = false
   private glanced = false
-  reset() { this.previous=-1; this.voiced=0; this.silence=0; this.elapsed=0; this.lastNod=-Infinity; this.lastCue=-Infinity; this.pauseConsumed=false; this.glanced=false }
+  reset() {
+    this.previous = -1
+    this.speech = new CapturedSpeech()
+    this.elapsed = 0
+    this.lastCue = -Infinity
+    this.glanced = false
+  }
   observe(now: number, rms: number): ListeningCue | null {
-    if (!Number.isFinite(now) || !Number.isFinite(rms)) return null
-    if (this.previous < 0) { this.previous=now; return null }
-    const dt=now-this.previous; this.previous=now
-    if (dt <= 0 || dt > .5) { this.reset(); this.previous=now; return null }
-    this.elapsed+=dt
-    const speaking=rms>=.018
-    if(speaking){this.voiced+=dt;this.silence=0;this.pauseConsumed=false}else this.silence+=dt
-    // Clips last at most three seconds. Never overlap or queue stale gestures.
-    if(now-this.lastCue<3.2) return null
-    const pause=!speaking&&!this.pauseConsumed&&this.voiced>=.65&&this.silence>=.35&&this.silence<=2
-    const continuer=speaking&&this.voiced>=1.6&&(this.lastNod===-Infinity||now-this.lastNod>=6)
-    if((pause||continuer)&&now-this.lastNod>=3.2){
-      this.lastNod=this.lastCue=now; if(pause)this.pauseConsumed=true;return 'nod'
+    if (!Number.isFinite(now) || !Number.isFinite(rms)) { this.reset(); return null }
+    const dt = now - this.previous
+    if (this.previous < 0 || dt <= 0 || dt > .25) { this.reset(); this.previous = now; return null }
+    this.previous = now
+    this.elapsed += dt
+    const speaking = rms >= .018
+    const candidate = this.speech.observe(dt, speaking)
+    // Ditto plays finite clips up to three seconds. Do not queue stale gestures.
+    if (now - this.lastCue < 3.2) return null
+    if (candidate) {
+      this.speech.granted(candidate)
+      this.lastCue = now
+      return 'nod'
     }
-    // One low-gain glance after sustained listening, only during voiced input.
-    if(speaking&&!this.glanced&&this.voiced>=4&&this.elapsed>=5){
-      this.glanced=true;this.lastCue=now;return 'glance'
+    if (speaking && !this.glanced && this.speech.voiced >= 4 && this.elapsed >= 5) {
+      this.glanced = true
+      this.lastCue = now
+      return 'glance'
     }
     return null
   }

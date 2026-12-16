@@ -94,7 +94,9 @@ export function GaussianStudio() {
     setPreviewStatus))
   const runInfo=useRef({asset_id:'',asset_sha256:'',mode:'realtime'})
   const [logSource,setLogSource]=useState<'session'|'preview'>('session')
-  const replyTextTurn=useRef(''),receiptTurn=useRef('')
+  const receiptTurn=useRef('')
+  const videoStudio = window.location.port === '5174' && ['127.0.0.1','localhost'].includes(window.location.hostname)
+    ? 'http://localhost:4173/?mode=realtime' : '/'
   const mounted = useRef(true)
   const scroll = useRef<HTMLDivElement>(null)
   const avatar = avatars.find(item => item.id === avatarId)
@@ -139,10 +141,10 @@ export function GaussianStudio() {
     const frame = timeline.current.sample(clock.turn, clock.ms)
     const manual = manualFrame(automaticRef.current ? {...DEFAULT_CONTROLS,intensity:0} : controlsRef.current, performance.now() / 1000)
     const now=performance.now()/1000
-    if(clock.speaking && clock.turn && receiptTurn.current!==clock.turn){
+    if(clock.speaking && frame && frame.turn_id===clock.turn && receiptTurn.current!==clock.turn){
       receiptTurn.current=clock.turn
-      if (automaticRef.current && naturalEnabledRef.current && clock.turn===replyTextTurn.current)
-        motion.current.requestNod(now,'spoken_receipt')
+      if (automaticRef.current && naturalEnabledRef.current)
+        motion.current.receiveReply(now,frame)
     }
     // Idle server policy can arrive without any output audio.
     const selected = !automaticRef.current
@@ -163,7 +165,11 @@ export function GaussianStudio() {
       const value = results[1].value
       const list = Array.isArray(value) ? value : value.avatars
       setAvatars(list)
-      setAvatarId(current => current || list.find(item=>item.kind==='official_live' && item.status==='ready')?.id || list.find(item => item.status === 'ready')?.id || '')
+      const lam = new URLSearchParams(window.location.search).get('avatar') === 'lam'
+      const preferred = list.find(item => item.status === 'ready' && (lam
+        ? item.kind !== 'official_live' && item.kind !== 'reference_video'
+        : item.kind === 'official_live'))
+      setAvatarId(current => current || preferred?.id || (lam ? '' : list.find(item => item.status === 'ready')?.id) || '')
     }
   }, [trace])
 
@@ -265,10 +271,6 @@ export function GaussianStudio() {
     if (type === 'transcript.delta' || type === 'transcript.final') {
       const role = String(event.role ?? 'assistant'), id = `${event.turn_id ?? 'current'}:${role}`
       const nextText = String(event.text ?? event.delta ?? '')
-      if(role==='assistant' && nextText.trim() && event.turn_id){
-        const clock=audio.current.clock(),turnId=String(event.turn_id)
-        if (clock.turn!==turnId || clock.ms<0) replyTextTurn.current=turnId
-      }
       setChats(previous => {
         const existing = previous.find(chat => chat.id === id)
         // The backend emits the complete partial transcript, not token deltas.
@@ -286,7 +288,7 @@ export function GaussianStudio() {
     if (type === 'diagnostics') setTurnDiagnostics(event)
     if (type === 'behavior') {
       const plan = event.plan as Record<string, unknown> | undefined
-      if (plan) setBehaviorPlan(`${plan.source === 'llm_tool_call' ? 'LLM Auto' : plan.source === 'manual_expression' ? '수동' : '대기'} · ${plan.emotion ?? 'neutral'} · ${plan.intent ?? 'manual'} · ${Math.round(Number(plan.intensity ?? 0) * 100)}%`)
+      if (plan) setBehaviorPlan(`${plan.source === 'llm_tool_call' ? 'SERA Auto' : plan.source === 'manual_expression' ? '수동' : '대기'} · ${plan.emotion ?? 'neutral'} · ${plan.move && plan.stance ? [plan.move,plan.stance].join(' / ') : plan.intent ?? 'manual'} · ${Math.round(Number(plan.intensity ?? 0) * 100)}%`)
     }
     if (type === 'error') { setError(String(event.message ?? event.detail ?? event.error ?? '연결 오류')); trace(type, event) }
     if (type === 'perception') {
@@ -303,7 +305,7 @@ export function GaussianStudio() {
   const connect = async () => {
     if (!avatar || renderStatus !== 'ready') return
     setError(''); setState('connecting'); setLogSource('session')
-    preview.finish();motion.current.resetPolicy();receiptTurn.current='';replyTextTurn.current=''
+    preview.finish();motion.current.resetPolicy();receiptTurn.current=''
     try {
       await audio.current.prepare()
       audio.current.chunks = 0; audio.current.underruns = 0; audio.current.syncTimeouts = 0
@@ -412,8 +414,8 @@ export function GaussianStudio() {
 
   return <div className="gaussian-studio">
     <header className="gs-header">
-      <a className="gs-brand" href="/" aria-label="영상 스튜디오로 이동"><span className="gs-logo"><Box size={22}/></span><span>Empathic<span className="gs-brand-light"> Avatar</span><small>GAUSSIAN STUDIO</small></span></a>
-      <nav><a href="/"><ArrowLeft size={14}/> 영상 스튜디오</a><span className="gs-mode-badge">3DGS · LIVE LAB</span></nav>
+      <a className="gs-brand" href={videoStudio} aria-label="영상 스튜디오로 이동"><span className="gs-logo"><Box size={22}/></span><span>Empathic<span className="gs-brand-light"> Avatar</span><small>GAUSSIAN STUDIO</small></span></a>
+      <nav><a href={videoStudio}><ArrowLeft size={14}/> 영상 스튜디오</a><span className="gs-mode-badge">3DGS · LIVE LAB</span></nav>
       <div className="gs-header-actions"><span className={`gs-dot ${health ? 'ok' : ''}`}/><span>{health ? '로컬 서비스 연결됨' : '로컬 서비스 확인 중'}</span><button className="gs-icon-button" onClick={() => void refresh()} aria-label="서비스 새로고침"><RotateCcw size={17}/></button></div>
     </header>
     <div className="gs-heading"><div><h1>공감 행동 스튜디오</h1><p>실시간 대화와 WAV 테스트에서 아바타의 표정, 시선, 끄덕임을 비교하세요.</p></div><button className="gs-secondary" disabled={!logId} onClick={() => { setFeedbackOpen(true); setFeedbackSaved(false) }}><MessageSquare size={16}/> 피드백 남기기</button></div>
@@ -447,7 +449,7 @@ export function GaussianStudio() {
         <label className="gs-field">목소리<select value={voice} onChange={event => setVoice(event.target.value)} disabled={connected || mode==='wav'}><option value="marin">Marin · 차분하고 따뜻하게</option><option value="cedar">Cedar · 자연스럽고 또렷하게</option><option value="coral">Coral · 밝고 부드럽게</option><option value="sage">Sage · 안정적이고 담백하게</option></select></label>
         <label className="gs-checkbox"><input type="checkbox" disabled={mode==='wav'} checked={perception} onChange={event => { setPerception(event.target.checked); send({ type: 'perception', enabled: event.target.checked }) }}/><span>사용자 얼굴 분석<small>켜면 카메라의 정서 추정값을 반응에 반영</small></span></label>
         {perception && <p className="gs-hint">{perceptionText}</p>}
-        <div className="gs-service-box"><Service label="Realtime 음성" ready={health?.openai.ready} detail={health?.openai.model}/><Service label="NVIDIA Audio2Face" ready={health?.a2f.ready} detail={health?.a2f.error}/><Service label="백엔드 세션 로그" ready={health?.logging.enabled}/></div>
+        <div className="gs-service-box"><Service label="Realtime 음성" ready={health?.openai.ready} detail={health?.openai.model}/><Service label={health?.a2f.provider ?? "NVIDIA Audio2Face"} ready={health?.a2f.ready} detail={health?.a2f.error}/><Service label="백엔드 세션 로그" ready={health?.logging.enabled}/></div>
       </aside>
 
       <section className="gs-center">
@@ -459,7 +461,7 @@ export function GaussianStudio() {
           <div className="gs-stage-bottom"><div><h3>{avatar?.name ?? '나의 3D 아바타'}</h3><p>{isOfficial ? '공식 체크포인트 · A2F → FLAME 실시간 구동' : isReference ? '공식 체크포인트 · 원본 FLAME 동작 재생' : avatar?.source === 'sample' ? 'LAM 공식 샘플 · 내 사진 생성 결과와 구분됩니다' : '리깅된 Gaussian 얼굴 · WebGL 실시간 렌더링'}</p></div><span className="gs-state"><span className={`gs-dot ${connected ? 'ok' : ''}`}/>{stateLabels[state] ?? state}</span></div>
         </div>
         <div className="gs-transport">
-          {!connected ? <button className="gs-primary" disabled={isReference || state === 'connecting' || renderStatus !== 'ready' || (mode === 'wav' ? !health?.a2f.ready : !health?.openai.ready)} onClick={() => void connect()}>{state === 'connecting' ? <LoaderCircle size={17} className="gs-spin"/> : <Play size={17}/>} {mode==='wav'?'테스트 연결':'대화 시작'}</button> : <>{mode==='realtime' && <button className={`gs-mic ${mic ? 'recording' : ''}`} onClick={() => void toggleMic()}><Mic size={18}/>{mic ? '말하기 완료 · 전송' : '눌러서 말하기'}{mic && <span className="gs-level"><i style={{ transform: `scaleX(${Math.min(1, micLevel * 10)})` }}/></span>}</button>}<button className="gs-secondary" onClick={interrupt} aria-label="응답 중단"><Pause size={17}/> 응답 중단</button><button className="gs-icon-button" onClick={disconnect} aria-label="대화 종료"><Square size={17}/></button></>}
+          {!connected ? <button className="gs-primary" disabled={isReference || state === 'connecting' || renderStatus !== 'ready' || (!health?.a2f.ready || (mode !== 'wav' && !health?.openai.ready))} onClick={() => void connect()}>{state === 'connecting' ? <LoaderCircle size={17} className="gs-spin"/> : <Play size={17}/>} {mode==='wav'?'테스트 연결':'대화 시작'}</button> : <>{mode==='realtime' && <button className={`gs-mic ${mic ? 'recording' : ''}`} onClick={() => void toggleMic()}><Mic size={18}/>{mic ? '말하기 완료 · 전송' : '눌러서 말하기'}{mic && <span className="gs-level"><i style={{ transform: `scaleX(${Math.min(1, micLevel * 10)})` }}/></span>}</button>}<button className="gs-secondary" onClick={interrupt} aria-label="응답 중단"><Pause size={17}/> 응답 중단</button><button className="gs-icon-button" onClick={disconnect} aria-label="대화 종료"><Square size={17}/></button></>}
           <span className="gs-transport-note">{isReference ? '녹화된 예제입니다. 음성을 연결하려면 라이브 아바타를 선택하세요.' : mode==='wav' ? '감정 선택 → WAV 재생 · 같은 음성으로 반복 비교' : mic ? '마이크 녹음 중 · 다시 누르면 전송' : connected ? '마이크 버튼을 눌러 말하거나 아래에 입력하세요' : '헤드·시선·표정은 연결 전에도 시험할 수 있어요'}</span>
         </div>
         {mode==='wav' ? <div className="gs-panel gs-wav-panel"><h2>WAV 감정 테스트</h2><p>오른쪽에서 감정과 강도를 선택한 뒤 재생하세요. 파일 음성을 그대로 발화하며, 재생 중에도 감정을 바꿀 수 있습니다.</p><input ref={wavInput} type="file" accept=".wav,audio/wav" hidden onChange={e=>void loadWav(e.target.files?.[0])}/><div><button className="gs-secondary" disabled={wavBusy} onClick={()=>wavInput.current?.click()}>WAV 파일 선택</button> <button className="gs-secondary" disabled={wavBusy} onClick={()=>void loadWav()}>Ditto 기본 WAV</button><button className="gs-secondary" disabled={wavBusy} onClick={()=>void loadWav(undefined, 'ash-en')}>Ash · 영어 남성</button></div><p>{wavBusy?'WAV 준비 중…':wavName ? `${wavName} · ${wavDuration.toFixed(1)}초` : 'WAV를 선택하세요.'}</p><button className="gs-primary" disabled={!connected || !wavName || wavBusy} onClick={()=>void replayWav()}>선택한 감정으로 처음부터 재생</button><small>24kHz 모노로 변환 · Audio2Face 립싱크 · 입력 음성 해시와 감정·리그 값 로그 저장</small></div> : <div className="gs-panel gs-conversation"><div className="gs-conversation-title"><h2><MessageSquare size={16}/> 대화</h2><span>한국어 · 실시간 음성</span></div>
@@ -472,7 +474,7 @@ export function GaussianStudio() {
         {isReference && <a href={avatar.reference_url} target="_blank" rel="noreferrer">GaussianAvatars 공식 저장소</a>}
         {isOfficial && <p className="gs-caption">A2F → FLAME · GPU {renderStats?.renderMs?.toFixed(0) ?? '—'}ms · 왕복 {renderStats?.roundTripMs?.toFixed(0) ?? '—'}ms</p>}
         <fieldset disabled={isReference} style={{border:0,padding:0,margin:0,minWidth:0,opacity:isReference?.45:1}}>
-        <label className="gs-checkbox"><input type="checkbox" checked={naturalEnabled} onChange={e=>{const enabled=e.target.checked;setNaturalEnabled(enabled);naturalEnabledRef.current=enabled;motion.current.resetPolicy();recordAction('control.override',{natural_enabled:enabled})}}/><span>SOBIA 기본 움직임<small>대기·발화 표정, 시선, 경청 중 끄덕임</small></span></label>
+        <label className="gs-checkbox"><input type="checkbox" checked={naturalEnabled} onChange={e=>{const enabled=e.target.checked;setNaturalEnabled(enabled);naturalEnabledRef.current=enabled;motion.current.resetPolicy();recordAction('control.override',{natural_enabled:enabled})}}/><span>SERA 기본 움직임<small>대기·발화 표정, 시선, 경청 중 끄덕임</small></span></label>
         <div className="gs-section-label">표현 프리셋 <span>{connected ? '행동정책에 전달' : '로컬 제어 미리보기'}</span></div><div className="gs-emotions">{emotions.map(emotion => <button key={emotion.id} className={!automatic && controls.emotion === emotion.id ? 'active' : ''} onClick={() => updateControls({ emotion: emotion.id })}>{emotion.name}</button>)}</div>
         <Slider label="움직임 생동감" value={vitality} min={0} max={1.5} step={0.05} display={`${Math.round(vitality*100)}%`} onChange={value=>{setVitality(value);vitalityRef.current=value;recordAction('control.override',{vitality:value})}}/>
         <small>표현 강도는 감정의 최대치, 생동감은 강세·쉼에 따른 움직임의 크기입니다.</small>
@@ -486,8 +488,8 @@ export function GaussianStudio() {
         <Slider label="고개 · 기울임" value={controls.head_roll} min={-6} max={6} step={1} display={`${controls.head_roll}°`} onChange={value => updateControls({ head_roll: value })} disabled={renderStatus === 'ready' && !renderStats?.head}/>
         <div className="gs-control-actions"><button className="gs-secondary" disabled={!renderStats?.head} onClick={previewNod}>끄덕이기</button><button className="gs-secondary" onClick={() => { motion.current.resetPolicy(); updateControls({ ...DEFAULT_CONTROLS }); renderer.current?.resetView() }}><RotateCcw size={14}/> 초기화</button></div>
         {currentCameraJson !== 'null' && <button className="gs-secondary" onClick={() => { renderer.current?.resetView(); trace('camera.source_view_restored') }}>사진 기준 정면 복원</button>}
-        <label className="gs-checkbox"><input type="checkbox" disabled={mode==='wav'} checked={automatic} onChange={event => { const auto=event.target.checked;setAutomatic(auto); automaticRef.current=auto; motion.current.resetPolicy();idleFrame.current=null; send({type:'control',...controlsRef.current,auto});recordAction('control.override',{auto}) }}/><span>Auto · LLM 공감 행동<small>{automatic ? 'LLM 도구 호출로 감정·시선·고개 동작 결정' : '수동 표정 테스트 · 선택한 감정으로 발화'}</small></span></label>
-        <div className="gs-control-note"><Sparkles size={14}/><p>Audio2Face가 입 모양을 구동합니다. SOBIA 정책은 전달 상태와 말의 리듬에 맞춰 표정과 고개를 움직입니다.</p></div>
+        <label className="gs-checkbox"><input type="checkbox" disabled={mode==='wav'} checked={automatic} onChange={event => { const auto=event.target.checked;setAutomatic(auto); automaticRef.current=auto; motion.current.resetPolicy();idleFrame.current=null; send({type:'control',...controlsRef.current,auto});recordAction('control.override',{auto}) }}/><span>Auto · LLM 공감 행동<small>{automatic ? '대화 행동과 태도에 따라 표정과 시선을 조절합니다' : '수동 표정 테스트 · 선택한 감정으로 발화'}</small></span></label>
+        <div className="gs-control-note"><Sparkles size={14}/><p>Audio2Face가 입 모양을 구동합니다. SERA 정책은 전달 상태와 말의 리듬에 맞춰 표정과 고개를 움직입니다.</p></div>
         </fieldset>
       </aside>
     </main>

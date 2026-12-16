@@ -11,6 +11,7 @@ import grpc
 import numpy as np
 import pytest
 
+from app.native_a2f import NativeA2F
 from app.gaussian_a2f import A2FClient, A2FError, ARKIT_NAMES, PCM16Resampler, _protocol, canonical_weights
 
 
@@ -136,10 +137,17 @@ def test_live_nvidia_service_produces_speech_motion():
             for offset in range(0, len(raw), 3200):
                 yield raw[offset:offset + 3200]
                 await asyncio.sleep(.02)
-        client = A2FClient(os.environ.get("GAUSSIAN_A2F_ENDPOINT", "localhost:52000"))
-        assert (await client.health())["ready"]
-        frames = [frame async for frame in client.stream(pcm(), input_sample_rate=sample_rate)]
-        assert len(frames) >= 50
+        bridge = NativeA2F()
+        try:
+            await bridge.start()
+            assert bridge.health()["ready"], bridge.health()
+            assert bridge.probe_frames >= 46
+            client = A2FClient(bridge.endpoint)
+            frames = [frame async for frame in client.stream(pcm(), input_sample_rate=sample_rate)]
+        finally:
+            await bridge.close()
+        assert not bridge.health()["ready"]
+        assert 118 <= len(frames) <= 122
         assert frames[-1].time_seconds >= 1.9
         assert max(frame.weights["jawOpen"] for frame in frames) > .1
         assert all(len(frame.weights) == 52 for frame in frames)

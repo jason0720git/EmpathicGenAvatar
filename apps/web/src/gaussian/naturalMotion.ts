@@ -1,7 +1,7 @@
 import type { MotionFrame } from './types'
 import { CausalProsody } from './prosody'
 import { COMPANION_VERSION } from './companionFace'
-import { SobiaPolicy } from './sobiaPolicy'
+import { SeraPolicy } from './seraPolicy'
 const clamp=(v:number,a=0,b=1)=>Math.max(a,Math.min(b,v))
 const smooth=(v:number)=>{v=clamp(v);return v*v*(3-2*v)}
 const noise=(t:number,seed:number)=>{
@@ -11,7 +11,7 @@ const noise=(t:number,seed:number)=>{
 const faceChannel=/^(brow|cheek|noseSneer|eyeSquint|eyeWide|mouthSmile|mouthFrown|mouthDimple)/
 const follow=(current:number,target:number,dt:number,tau:number)=>current+(target-current)*(1-Math.exp(-dt/tau))
 
-/** SOBIA-derived layered dynamics: audible prosody -> accents/boundaries ->
+/** SERA-derived layered dynamics: audible prosody -> accents/boundaries ->
  * distinct face groups + head gestures. A2F retains articulation ownership.
  * Procedural motion is explicitly logged; it is not measured human motion. */
 export class NaturalMotion {
@@ -22,21 +22,25 @@ export class NaturalMotion {
   private rawMean:Record<string,number>={}
   private rawTurn=''
   private activation=0
-  private nextBlink=2.3
+  private nextBlink:number|null=null
+  private blinkDuration=.2
+  private secondBlink=false
   private blinkAt=-10
   private blinkIndex=0
   private accentAt=-10
   private accentStrength=0
   private gestureIndex=0
   private prosody=new CausalProsody()
-  private policy=new SobiaPolicy()
+  private policy=new SeraPolicy()
   observeVoice(now:number,seconds:number,voiced:boolean) { this.policy.observeVoice(now,seconds,voiced) }
-  endListeningTurn() { this.policy.endListeningTurn() }
+  endListeningTurn() { this.policy.endListeningTurn(); this.policy.clearExpression() }
   cancelTurn() { this.policy.cancelTurn() }
+  receiveReply(now:number,frame:MotionFrame) { return this.policy.receiveReply(now,frame) }
   requestNod(now:number,cue:'manual'|'spoken_receipt') { return this.policy.requestNod(now,cue) }
   drainPolicyEvents() { return this.policy.drainEvents() }
   resetPolicy() {
-    this.policy=new SobiaPolicy()
+    this.policy=new SeraPolicy()
+    this.nextBlink=null; this.blinkAt=-10; this.blinkIndex=0; this.secondBlink=false
     this.prosody=new CausalProsody()
     this.last=null; this.activation=0; this.accentAt=-10; this.accentStrength=0; this.gestureIndex=0
     this.head={pitch:0,yaw:0,roll:0}; this.gaze={x:0,y:0}
@@ -59,17 +63,19 @@ export class NaturalMotion {
     if(speaking && frame.turn_id!==this.rawTurn){this.rawTurn=frame.turn_id;this.rawMean={}}
     const p=this.prosody.update(frame.speech_energy??0,speaking,dt,frame.turn_id)
     const {diagnostics:policy,weights:semanticWeights}=this.policy.sample(frame,now,speaking,true,clamp(p.accent*gain),clamp(p.boundary*gain))
+    const guarded = ['LowConfidence','RelationshipRepair','SafetyBoundary'].includes(policy.state)
     if(p.triggered){this.accentAt=now;this.accentStrength=p.accent;this.gestureIndex++}
+    if (guarded) this.accentStrength=0
     const phase=(now-this.accentAt)/.72
     const beat=phase>=0&&phase<1?Math.sin(Math.PI*phase)**2*this.accentStrength:0
-    const activity=this.activation*(.35+.65*p.energy)
+    const activity=guarded ? 0 : this.activation*(.35+.65*p.energy)
     const emotion=frame.behavior?.emotion??'neutral'
     const negative=['sad','angry','fear','disgust'].includes(emotion)
     const wide=['fear','surprise'].includes(emotion)
     const focus=['angry','disgust'].includes(emotion)
     const direction=noise(this.gestureIndex,44)
     // Gaze shifts lead slower head orientation, rather than a common sine wave.
-    const gx=.25*noise(now*.63,12),gy=.13*noise(now*.49,13)
+    const gx=guarded ? 0 : .25*noise(now*.63,12),gy=guarded ? 0 : .13*noise(now*.49,13)
     this.gaze.x=follow(this.gaze.x,gx,dt,.12);this.gaze.y=follow(this.gaze.y,gy,dt,.17)
     const target={
       pitch:gain*(1.05*noise(now*.23,1)+activity*1.5*noise(now*.61,2)+beat*3.6*(emotion==='sad'?.65:1)),
@@ -80,9 +86,19 @@ export class NaturalMotion {
       const step=(target[axis]-this.head[axis])*(1-Math.exp(-dt/(speaking?.22:.65)))
       this.head[axis]+=clamp(step,-(speaking?14:3)*dt,(speaking?14:3)*dt)
     }
-    if(now>=this.nextBlink){this.blinkAt=now;this.blinkIndex++;this.nextBlink=now+2.7+1.8*(noise(this.blinkIndex,17)+1)/2}
-    const blinkPhase=(now-this.blinkAt)/.38
-    const blink=blinkPhase>=0&&blinkPhase<1?Math.sin(Math.PI*blinkPhase)**2:0
+    // SERA BaseBlink. Measure intervals from closure end on this avatar's clock.
+    const sample = (seed:number) => (noise(this.blinkIndex,seed)+1)/2
+    const interval = () => speaking ? .9+.7*sample(17) : 1.4+sample(17)
+    this.nextBlink ??= now+interval()
+    if (now>=this.nextBlink) {
+      this.blinkAt=now
+      this.blinkIndex++
+      this.blinkDuration=.16+.10*sample(18)
+      this.secondBlink=!this.secondBlink && sample(19)<.25
+      this.nextBlink=now+this.blinkDuration+(this.secondBlink ? .08+.08*sample(20) : interval())
+    }
+    const blinkPhase=(now-this.blinkAt)/this.blinkDuration
+    const blink=clamp(1-Math.abs(2*blinkPhase-1))
     const weights={...frame.weights}
     const envelopes={
       brow:clamp(.86+.18*noise(now*.56,23)+.28*p.accent-.10*p.boundary,.68,1.12),
@@ -134,7 +150,10 @@ export class NaturalMotion {
     if (semanticWeights !== null) {
       // Only the companion owns affect in auto. Remove the emotion preset,
       // including opposing corners, before writing the coordinated trajectory.
-      for (const name of Object.keys(weights)) if (faceChannel.test(name)) weights[name]=0
+      for (const name of Object.keys(weights)) if (faceChannel.test(name)) {
+        this.affect[name]=0
+        weights[name]=0
+      }
       Object.assign(weights,semanticWeights)
       const rounding=speaking?Math.max(weights.mouthFunnel??0,weights.mouthPucker??0):0
       for(const side of ['Left','Right']) {
@@ -152,7 +171,7 @@ export class NaturalMotion {
     }
     const basePitch=clamp((frame.head?.pitch??0)+this.head.pitch,-10,10)
     const head={pitch:basePitch+policy.nod_pitch_deg,yaw:clamp((frame.head?.yaw??0)+this.head.yaw,-12,12),roll:clamp((frame.head?.roll??0)+this.head.roll,-6,6)}
-    return {...frame,weights,head,gaze,source:(frame.source??'gaussian')+'+sobia_companion_v9',natural_motion:{
+    return {...frame,weights,head,gaze,source:(frame.source??'gaussian')+'+'+COMPANION_VERSION,natural_motion:{
       speaking,energy:p.energy,head_offset:{...this.head,pitch:this.head.pitch+policy.nod_pitch_deg},blink,version:COMPANION_VERSION,gain,emotion,policy,
       accent:p.accent,boundary:p.boundary,accent_count:this.gestureIndex,face_envelopes:envelopes,raw_residual_peak:rawResidualPeak,
     }}

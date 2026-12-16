@@ -49,7 +49,7 @@ def test_auto_tilt_tool_response_continues_to_speech(event_type):
         voice = RealtimeVoice('unused', 'unused', 'marin', '', lambda *args: None)
         sent, plans, audio = [], [], []
         call = {'type': 'function_call', 'name': 'set_avatar_behavior',
-                'arguments': '{"emotion":"sad","head":{"tilt":-3,"nod":true}}', 'call_id': 'test-call'}
+                'arguments': '{"emotion":"sad","intensity":0.4,"move":"reflect","stance":"plain","confidence":0.8,"positive_unit":0,"demonstration":false,"head":{"tilt":-3}}', 'call_id': 'test-call'}
         event = ({'type': event_type, 'item': call} if event_type == 'response.output_item.done'
                  else {**call, 'type': event_type})
         events = iter([event, {'type': 'response.done', 'response': {'status': 'completed'}},

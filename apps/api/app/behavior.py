@@ -1,15 +1,10 @@
-"""Minimal affect-to-renderer adapter.
-
-The dialogue model supplies one structured, turn-local affect through its
-Realtime function call. This module intentionally does not inspect text, keep
-an emotion history, or infer a user state. It only turns that validated
-two-field contract into the renderer's bounded motion request.
-"""
+"""Turn-local mapping of SERA display decisions to calibrated Ditto controls."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .sera import MIN_CONFIDENCE, SeraAffect
 from .models import AffectIntent, GazeIntent, HeadPose, MotionPlan, NodIntent
 
 
@@ -46,6 +41,9 @@ class BehaviorPlanner:
         model-selected intensity; they are not a second classifier.
         """
 
+        sera = affect if isinstance(affect, SeraAffect) and not expression_test else None
+        if sera and sera.demonstration:
+            expression_test = True
         intensity = affect.intensity
         head = HeadPose()
         gaze = GazeIntent()
@@ -66,7 +64,7 @@ class BehaviorPlanner:
             yaw, pitch, gaze_x, gaze_y = presets[affect.emotion]
             head = HeadPose(yaw_deg=yaw * intensity, pitch_deg=pitch * intensity)
             gaze = GazeIntent(x=gaze_x * intensity, y=gaze_y * intensity)
-            if affect.emotion == "happy" and intensity >= 0.5:
+            if not sera and affect.emotion == "happy" and intensity >= 0.5:
                 nod = NodIntent(start_ms=420, duration_ms=560, amplitude_deg=5.0 * intensity)
         elif affect.emotion == "sad":
             head = HeadPose(pitch_deg=2.2 * intensity)
@@ -76,7 +74,17 @@ class BehaviorPlanner:
         elif affect.emotion == "surprise":
             head = HeadPose(pitch_deg=-0.55 * intensity)
 
-        if not expression_test:
+        if sera and not expression_test:
+            if sera.confidence >= MIN_CONFIDENCE and sera.move not in ("protect", "repair"):
+                gain = .32 + .44 * intensity
+                gaze = GazeIntent(mode="pupil", pattern="avert_return", x=.3 * gain,
+                                  y=(-.15 * intensity if sera.stance == "comfort" else -.04) * gain)
+                if sera.allows_receipt:
+                    # Renderer adds its PCM lead. Keep a small pitch on implicit keypoints.
+                    nod = NodIntent(start_ms=0, duration_ms=620, amplitude_deg=2 + 1.5 * intensity)
+            else:
+                head = HeadPose()
+        elif not expression_test:
             # SOBIA channel ownership: head posture is separate from pupil gaze.
             # One restrained glance returns to center; never infer agreement.
             gaze = GazeIntent(mode="pupil", pattern="avert_return", x=.3,
@@ -88,7 +96,8 @@ class BehaviorPlanner:
                 expression=affect.emotion,
                 intensity=intensity,
                 expression_test=expression_test,
-                temporal_policy="steady" if expression_test else "sobia",
+                temporal_policy="steady" if expression_test else "sera" if sera else "sobia",
+                stance=sera.stance if sera and not expression_test else None,
                 head=head,
                 gaze=gaze,
                 nod=nod,

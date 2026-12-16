@@ -16,6 +16,11 @@ function summary(e:Event):string{
     const r=e.renderer as {applied_motion?:{expression?:string;intensity?:number};status?:string}
     return r.applied_motion?`${r.applied_motion.expression} · ${Math.round((r.applied_motion.intensity??0)*100)}% (worker 응답)`:`${r.status??'완료'} · 실제 적용 값 미제공 (요청 파라미터와 구분)`
   }
+  if(e.event==='tool.completed' && e.applied){
+    const applied=e.applied as {move:string;stance:string;confidence:number;emotion:string;demonstration:boolean}
+    const axes=applied.demonstration?'시연':[applied.move,applied.stance].join(' / ')
+    return [axes,applied.emotion,'신뢰도 '+Math.round(100*applied.confidence)+'%'].join(' · ')
+  }
   const behavior=e.behavior as {affect?:{emotion:string;intensity:number};source?:string}|undefined
   const affect=(e.arguments??e.affect??behavior?.affect) as {emotion:string;intensity:number}|undefined
   if(affect)return `${affect.emotion} · ${Math.round(affect.intensity*100)}%${behavior?.source?' · '+behavior.source:''}${e.reason?' · '+e.reason:''}`

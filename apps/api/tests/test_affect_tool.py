@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from app.sera import SeraAffect
 from app.conversation import AFFECT_TOOL, AFFECT_TOOL_NAME, OpenAIRealtimeConversation
 
 
@@ -19,10 +20,10 @@ def test_spoken_limit_is_explicit_and_follows_custom_preferences(session_instruc
     assert 'Before every spoken reply, call' not in prompt
 
 
-def test_realtime_affect_tool_is_a_two_field_contract() -> None:
+def test_realtime_affect_tool_requires_sera_axes_and_evidence() -> None:
     assert AFFECT_TOOL["name"] == AFFECT_TOOL_NAME
     parameters = AFFECT_TOOL["parameters"]
-    assert parameters["required"] == ["emotion", "intensity"]
+    assert parameters["required"] == ["emotion", "intensity", "move", "stance", "confidence", "positive_unit", "demonstration"]
     assert parameters["additionalProperties"] is False
     assert parameters["properties"]["emotion"]["enum"] == [
         "angry", "disgust", "fear", "happy", "neutral", "sad", "surprise", "contempt",
@@ -30,7 +31,7 @@ def test_realtime_affect_tool_is_a_two_field_contract() -> None:
 
 
 def test_realtime_affect_parser_accepts_the_supported_contract() -> None:
-    affect = OpenAIRealtimeConversation._parse_affect(json.dumps({"emotion": "sad", "intensity": 0.32}))
+    affect = SeraAffect.from_tool(json.dumps({"emotion": "sad", "intensity": 0.32, "move": "reflect", "stance": "comfort", "confidence": .9, "positive_unit": 0, "demonstration": False}))
 
     assert affect.emotion == "sad"
     assert affect.intensity == 0.32
@@ -45,7 +46,7 @@ def test_realtime_affect_tool_phase_forces_one_function_call() -> None:
                     "type": "response.function_call_arguments.done",
                     "name": AFFECT_TOOL_NAME,
                     "call_id": "call-affect-1",
-                    "arguments": json.dumps({"emotion": "sad", "intensity": 0.4}),
+                    "arguments": json.dumps({"emotion": "sad", "intensity": 0.4, "move": "reflect", "stance": "comfort", "confidence": .9, "positive_unit": 0, "demonstration": False}),
                 }),
                 json.dumps({"type": "response.done"}),
             ])
@@ -76,5 +77,6 @@ def test_realtime_affect_tool_phase_forces_one_function_call() -> None:
     json.dumps({"emotion": "happy"}),
 ])
 def test_realtime_affect_parser_rejects_anything_outside_the_contract(payload: str) -> None:
-    with pytest.raises(RuntimeError, match="invalid affect"):
-        OpenAIRealtimeConversation._parse_affect(payload)
+    fallback = SeraAffect.from_tool(payload)
+    assert fallback.confidence == fallback.intensity == 0
+    assert fallback.emotion == "neutral" and not fallback.allows_receipt

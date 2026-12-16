@@ -19,3 +19,12 @@ it('spaces cues, emits at most one glance, resets stale input',()=>{
   expect(p.observe(100,.04)).toBeNull()
   p.reset();expect(p.observe(101,.04)).toBeNull()
 })
+
+it('detects a brief pause only when speech resumes after at least 150 ms',()=>{
+  for (const count of [2,4]) {
+    const p=new ListeningPolicy()
+    for (let i=0;i<=16;i++) expect(p.observe(i*.05,.04)).toBeNull()
+    for (let i=1;i<=count;i++) expect(p.observe((16+i)*.05,0)).toBeNull()
+    expect(p.observe((17+count)*.05,.04)).toBe(count===4?'nod':null)
+  }
+})

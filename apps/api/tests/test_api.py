@@ -315,6 +315,10 @@ def test_timing_telemetry_persists_no_conversation_content(tmp_path):
             json={"turn_id": "turn-123", "event": "playback_started", "elapsed_ms": 1234, "details": {"buffer_target_ms": 250}},
         )
         assert response.status_code == 204
+        timing = client.post("/api/telemetry/turn", json={
+            "turn_id": "turn-123", "event": "stream_timing", "elapsed_ms": 1400,
+            "details": {"tail_start_ms": 3600, "video_end_ms": 4600}})
+        assert timing.status_code == 204
         saved = (tmp_path / "data" / "telemetry" / "turn-events.jsonl").read_text(encoding="utf-8")
         assert "turn-123" in saved
         assert "conversation" not in saved

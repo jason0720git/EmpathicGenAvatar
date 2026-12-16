@@ -82,7 +82,8 @@ class MotionPlan(BaseModel):
     intensity: float = Field(default=0.35, ge=0, le=1)
     expression_test: bool = False
     expression_render_mode: Literal["off", "native", "legacy", "speech_safe"] = "speech_safe"
-    temporal_policy: Literal["steady", "sobia"] = "steady"
+    temporal_policy: Literal["steady", "sobia", "sera"] = "steady"
+    stance: Literal["plain", "comfort", "steady", "encourage", "celebrate", "surprise"] | None = None
     head: HeadPose = Field(default_factory=HeadPose)
     gaze: GazeIntent = Field(default_factory=GazeIntent)
     nod: NodIntent | None = None
@@ -184,6 +185,22 @@ def rest_mouth_offset(scale, gain: float) -> np.ndarray:
     return delta * np.asarray(scale, dtype=np.float32).reshape(-1, 1, 1)
 
 
+def sera_residual_gain(stance: str, age: float, energy: float) -> float:
+    """One speech-clock reaction. Ditto has no independent anatomical AU tracks."""
+    def ease(start, end):
+        t = min(1., max(0., (age - start) / (end - start)))
+        return t * t * (3 - 2 * t)
+
+    if stance == "surprise":
+        return ease(0, .19) * (1 - ease(.55, 1.35))
+    if stance in ("comfort", "steady"):
+        soften = (1 - .75 * energy) * (.29 * ease(.65, 2.35) + .19 * ease(2.1, 7.6))
+        return ease(0, .48) * (1 - soften)
+    if stance == "celebrate":
+        return ease(.14, .14 + .32 * 1.35) * (1 - .22 * ease(.94, 2.04))
+    return ease(0, .32) * (1 - .44 * ease(.7, 1.6) * (1 - .75 * energy))
+
+
 class BlinkAwareMotionStitch:
     """Keep the bounded lid-opening residual from opposing native blinks.
 
@@ -220,7 +237,8 @@ class BlinkAwareMotionStitch:
         self.boundary_timeline = timeline
         self.boundary_preroll = preroll
 
-    def set_speech_timeline(self, timeline, preroll, expression='neutral'):
+    def set_speech_timeline(self, timeline, preroll, expression='neutral', stance=None):
+        self.speech_stance = stance
         self.speech_timeline = timeline
         self.speech_preroll = preroll
         self.speech_expression = expression
@@ -241,14 +259,17 @@ class BlinkAwareMotionStitch:
             if rms is not None and self.speech_start_frame is None:
                 self.speech_start_frame = frame
             elapsed = max(0,frame-(self.speech_start_frame if self.speech_start_frame is not None else frame))*.04
-            settle_phase = float(np.clip((elapsed-.8)/1.2,0,1))
-            settle = 1-.12*settle_phase*settle_phase*(3-2*settle_phase)
-            # One entrance/settle trajectory per utterance, not one emotional
-            # peak per syllable. The energy contribution is deliberately small.
-            target = (.95+.05*energy)*settle if rms is not None else 0.0
-            attack = .28 if self.speech_expression == 'happy' else .55 if self.speech_expression in ('sad','fear') else .42
-            tau = attack if target > self.speech_gain else .60
-            self.speech_gain += (target-self.speech_gain)*(1-np.exp(-.04/tau))
+            if self.speech_stance and rms is not None:
+                self.speech_gain = sera_residual_gain(self.speech_stance, elapsed, energy)
+            else:
+                settle_phase = float(np.clip((elapsed-.8)/1.2,0,1))
+                settle = 1-.12*settle_phase*settle_phase*(3-2*settle_phase)
+                # One entrance/settle trajectory per utterance, not one emotional
+                # peak per syllable. The energy contribution is deliberately small.
+                target = (.95+.05*energy)*settle if rms is not None else 0.0
+                attack = .28 if self.speech_expression == 'happy' else .55 if self.speech_expression in ('sad','fear') else .42
+                tau = attack if target > self.speech_gain else .60
+                self.speech_gain += (target-self.speech_gain)*(1-np.exp(-.04/tau))
             adjusted = kwargs["delta_exp"].copy().reshape(21,3)
             # Modulate selected affect only; preserve independent pupil intent.
             affect_points = [i for i in range(21) if i not in PROTECTED_EYE_POINTS]
@@ -448,6 +469,8 @@ def build_ditto_ctrl_info(plan: MotionPlan, frame_count: int, fps: int = 25, fra
         return controls
 
     start_frame = frame_offset + round(plan.nod.start_ms / 1_000 * fps)
+    if plan.temporal_policy == "sera" and hold_expression_end:
+        start_frame += DITTO_TURN_LEAD_FRAMES
     duration_frames = max(2, round(plan.nod.duration_ms / 1_000 * fps))
     end_frame = start_frame + duration_frames
     # A short utterance must not squeeze a planned nod into a few frames.
@@ -1740,6 +1763,7 @@ class DittoRealtimeRuntime(DittoLiveRuntime):
             "expression_test": motion_plan.expression_test,
             "expression_render_mode": motion_plan.expression_render_mode,
             "temporal_policy": motion_plan.temporal_policy,
+            "stance": motion_plan.stance,
             "audio_streaming": body.audio_streaming,
             "target_frames": target_frames,
             "boundary_policy": "direct_live_handoff_v12",
@@ -1807,8 +1831,9 @@ class DittoRealtimeRuntime(DittoLiveRuntime):
         sdk.setup_Nd(target_frames, ctrl_info=ctrl_info)
         if turn.controls:
             sdk.motion_stitch.set_live_controls(turn.controls, preroll_frames, timeline)
-        if motion_plan.temporal_policy == "sobia":
-            sdk.motion_stitch.set_speech_timeline(timeline, preroll_frames, motion_plan.expression)
+        if motion_plan.temporal_policy in {"sobia", "sera"}:
+            sdk.motion_stitch.set_speech_timeline(timeline, preroll_frames, motion_plan.expression,
+                                                  motion_plan.stance if motion_plan.temporal_policy == "sera" else None)
         # Do not pull speech endpoints toward the source portrait. The browser
         # hands native moving lead/tail frames directly to the live idle stream.
         if profile_enabled:
