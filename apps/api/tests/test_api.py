@@ -338,3 +338,32 @@ def test_gaze_override_preserves_selected_affect(tmp_path):
         bad = client.post(f"/api/live/sessions/{session['id']}/turns", json={
             'text': 'Test gaze', 'gaze_override': {'mode': 'pupil', 'x': 5}})
         assert bad.status_code == 422
+
+
+def test_rig_proxy_uses_stored_source_and_worker_validation(tmp_path, monkeypatch):
+    import httpx
+    settings = Settings(data_dir=tmp_path/"data", database_path=tmp_path/"data/test.db",
+                        allowed_origins=("http://testserver",), trt10_avatar_renderer_url="http://worker")
+    with TestClient(create_app(settings)) as client:
+        avatar_id = create_avatar(client)['id']
+        sent = []
+
+        async def request(self, method, url, *, json, headers):
+            sent.append((method, url, json))
+            if method == 'GET':
+                return httpx.Response(200, json={'SharedJoy':{'mouth_smile':.68}})
+            if json['target'].get('closure', 0) > 1:
+                return httpx.Response(422)
+            return httpx.Response(200, content=b'jpeg')
+
+        monkeypatch.setattr(httpx.AsyncClient, 'request', request)
+        assert client.get('/api/ditto/poses').json()['SharedJoy']['mouth_smile'] == .68
+        endpoint = f'/api/avatars/{avatar_id}/rig'
+        assert client.post('/api/avatars/missing/rig', json={}).status_code == 404
+        assert client.post(endpoint, json={'closure':2}).status_code == 422
+        r = client.post(endpoint, json={'muscles':{'eye_squint':.25}})
+        assert r.content == b'jpeg' and r.headers['cache-control'] == 'no-store'
+        assert sent[-1][1] == 'http://worker/v1/avatars/rig'
+        assert sent[-1][2]['avatar_id'] == avatar_id
+        assert sent[-1][2]['source_path'].startswith(str(settings.data_dir))
+        assert sent[-1][2]['target'] == {'muscles':{'eye_squint':.25}}

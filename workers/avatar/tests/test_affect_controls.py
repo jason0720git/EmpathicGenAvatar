@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from app.main import MotionPlan, build_ditto_ctrl_info, build_ditto_emotion_condition, DITTO_EMOTION_INDEX, DITTO_AFFECT_DELTA_EXP, PROTECTED_EYE_POINTS
 
@@ -94,13 +95,15 @@ def test_listening_loop_has_separate_brief_nod_and_gaze_events():
 
 def test_acoustic_clips_are_anchored_and_channels_are_separate():
     from app.main import build_idle_ctrl_info
-    for variant,count in ((3,60),(4,75)):
+    for variant,count in ((3,60),(4,75),(5,60)):
         controls=build_idle_ctrl_info(variant,count,13)
         assert controls[13]['boundary_alpha']==controls[count+12]['boundary_alpha']==0
         assert controls[13]['delta_pitch']==controls[count+12]['delta_pitch']==0
         assert not np.any(controls[13]['delta_exp']) and not np.any(controls[count+12]['delta_exp'])
-        if variant==3:
-            assert max(c['delta_pitch'] for c in controls.values()) <= 1.6
+        if variant in (3,5):
+            pitch = np.array([c['delta_pitch'] for c in controls.values()])
+            assert np.max(pitch) == pytest.approx(2.5 if variant == 3 else 5, abs=.025)
+            assert np.sum((pitch[1:] > .1) & (pitch[:-1] <= .1)) == (1 if variant == 3 else 2)
             assert all(not np.any(c['delta_exp']) for c in controls.values())
         else:
             assert all(c['delta_pitch']==0 for c in controls.values())
@@ -494,7 +497,7 @@ def test_native_motion_defaults_and_original_idle_are_restored():
     assert 'use_d_keys=' not in inspect.getsource(DittoLiveRuntime._generate_idle_blocking)
     assert 'use_d_keys=' not in inspect.getsource(DittoRealtimeRuntime._run_realtime_sdk)
     assert 'set_boundary_timeline(' not in inspect.getsource(DittoRealtimeRuntime._run_realtime_sdk)
-    assert IDLE_ASSET_VERSION == 13  # Rest-mouth calibration invalidates older loops.
+    assert IDLE_ASSET_VERSION == 14  # SERA blink and nod tracks invalidate older loops.
     assert DITTO_TURN_LEAD_FRAMES == DITTO_TURN_TAIL_FRAMES == 25
     for variant in range(3):
         controls=build_idle_ctrl_info(variant,400)
@@ -510,13 +513,13 @@ def test_direct_handoff_keeps_expression_through_last_native_frame():
 
 
 def test_sera_speech_trajectory_and_receipt_start_after_the_pcm_lead():
-    from app.main import DITTO_TURN_LEAD_FRAMES, NodIntent, sera_residual_gain
+    from app.main import DITTO_TURN_LEAD_FRAMES, NodIntent, sera_face
 
-    assert sera_residual_gain("surprise", .3, 0) == 1
-    assert sera_residual_gain("surprise", 1.35, 1) == 0
-    assert sera_residual_gain("celebrate", .14, 1) == 0
-    assert sera_residual_gain("celebrate", 3, 0) == .78
-    assert 0 < sera_residual_gain("comfort", 8, 0) < sera_residual_gain("comfort", 8, 1) < 1
+    assert sera_face("surprise", "surprise", 1, .3, 0)[13, 1] > 0
+    assert not np.any(sera_face("surprise", "surprise", 1, 1.35, 1))
+    assert sera_face("celebrate", "happy", 1, .14, 1)[14, 1] == 0
+    assert sera_face("celebrate", "happy", 1, 3, 0)[14, 1] < 0
+    assert 0 < sera_face("comfort", "sad", 1, 8, 0)[1, 1] < sera_face("comfort", "sad", 1, 8, 1)[1, 1]
     plan = MotionPlan(temporal_policy="sera", stance="plain", nod=NodIntent(start_ms=0, duration_ms=620))
     controls = build_ditto_ctrl_info(plan, 90, frame_offset=7, hold_expression_end=True)
     opening = DITTO_TURN_LEAD_FRAMES + 7

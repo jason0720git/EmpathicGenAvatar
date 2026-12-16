@@ -1,5 +1,5 @@
 // SERA Companion NoddingPolicy. Accumulate only captured voice, never transcripts.
-export type ListeningCue = 'nod' | 'glance'
+export type ListeningCue = 'nod' | 'glance' | 'continuer'
 export class CapturedSpeech {
   voiced = 0
   pause = 0
@@ -54,7 +54,7 @@ export class ListeningPolicy {
     if (candidate) {
       this.speech.granted(candidate)
       this.lastCue = now
-      return 'nod'
+      return candidate === 'short_pause' ? 'nod' : 'continuer'
     }
     if (speaking && !this.glanced && this.speech.voiced >= 4 && this.elapsed >= 5) {
       this.glanced = true

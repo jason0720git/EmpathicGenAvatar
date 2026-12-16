@@ -63,7 +63,7 @@ class BehaviorPlanner:
             }
             yaw, pitch, gaze_x, gaze_y = presets[affect.emotion]
             head = HeadPose(yaw_deg=yaw * intensity, pitch_deg=pitch * intensity)
-            gaze = GazeIntent(x=gaze_x * intensity, y=gaze_y * intensity)
+            gaze = GazeIntent(mode='pupil' if sera else 'head_cue', x=gaze_x * intensity, y=gaze_y * intensity)
             if not sera and affect.emotion == "happy" and intensity >= 0.5:
                 nod = NodIntent(start_ms=420, duration_ms=560, amplitude_deg=5.0 * intensity)
         elif affect.emotion == "sad":
@@ -80,8 +80,8 @@ class BehaviorPlanner:
                 gaze = GazeIntent(mode="pupil", pattern="avert_return", x=.3 * gain,
                                   y=(-.15 * intensity if sera.stance == "comfort" else -.04) * gain)
                 if sera.allows_receipt:
-                    # Renderer adds its PCM lead. Keep a small pitch on implicit keypoints.
-                    nod = NodIntent(start_ms=0, duration_ms=620, amplitude_deg=2 + 1.5 * intensity)
+                    # Renderer adds its PCM lead. SERA receipt amplitude is a command in degrees.
+                    nod = NodIntent(start_ms=0, duration_ms=620, amplitude_deg=7)
             else:
                 head = HeadPose()
         elif not expression_test:
@@ -96,8 +96,8 @@ class BehaviorPlanner:
                 expression=affect.emotion,
                 intensity=intensity,
                 expression_test=expression_test,
-                temporal_policy="steady" if expression_test else "sera" if sera else "sobia",
-                stance=sera.stance if sera and not expression_test else None,
+                temporal_policy="sera" if sera else "steady" if expression_test else "sobia",
+                stance=sera.stance if sera else None,
                 head=head,
                 gaze=gaze,
                 nod=nod,

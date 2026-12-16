@@ -5,7 +5,9 @@ import threading
 import time
 from typing import Callable, Literal
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
+
+from .sera_rig import Muscles, Unit, blink_weight, nod_pitch
 
 
 class ControlHead(BaseModel):
@@ -21,6 +23,14 @@ class ControlGaze(BaseModel):
     y: float = Field(default=0, ge=-1, le=1)
 
 
+class RigFrame(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    muscles: Muscles = Field(default_factory=Muscles)
+    head: ControlHead = Field(default_factory=ControlHead)
+    gaze: ControlGaze = Field(default_factory=ControlGaze)
+    closure: Unit = 0
+
+
 class ControlMessage(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
     type: Literal['control', 'control.reset']
@@ -29,10 +39,17 @@ class ControlMessage(BaseModel):
     intensity: float | None = Field(default=None, ge=0, le=1)
     head: ControlHead | None = None
     gaze: ControlGaze | None = None
+    muscles: Muscles | None = None
+    closure: Unit | None = None
+    lock_head: StrictBool | None = None
+    gesture: Literal['blink', 'nod'] | None = None
 
     @model_validator(mode='after')
     def channels(self):
-        count = sum(getattr(self,k) is not None for k in ('expression','intensity','head','gaze'))
+        if self.muscles is not None and (self.expression is not None or self.intensity is not None):
+            raise ValueError('choose either muscles or an expression layer')
+        count = sum(getattr(self,k) is not None for k in
+                    ('expression','intensity','head','gaze','muscles','closure','gesture','lock_head'))
         if self.type == 'control' and not count:
             raise ValueError('control needs at least one channel')
         if self.type == 'control.reset' and count:
@@ -60,6 +77,9 @@ class LiveControlState:
         self._active = False
         self._expression = 'neutral'
         self._owned = set()
+        self._gestures = {}
+        self._closure = 0.
+        self._pose_lock = 0.
         self._pacing = False
         self._playback_started = False
         self._playback_pts = -1
@@ -103,7 +123,7 @@ class LiveControlState:
                 self._first_paced_frame = True
                 self._last_feedback = time.monotonic()
             while self._pacing and not self._closed:
-                horizon = self._playback_pts + 800 if self._playback_started else 1200
+                horizon = self._playback_pts + 480 if self._playback_started else 1200
                 if pts_ms <= horizon:
                     break
                 remaining = 5-(time.monotonic()-self._last_feedback)
@@ -126,8 +146,19 @@ class LiveControlState:
                 raise ValueError('live control disabled after playback feedback timeout')
             if command.seq <= self._seq:
                 raise ValueError('seq must increase within this turn')
-            patch = {} if command.type == 'control.reset' else {**self._patch, **command.model_dump(exclude_none=True, exclude={'type','seq'})}
+            patch = {} if command.type == 'control.reset' else self._patch.copy()
+            if command.muscles is not None:
+                patch.pop('expression', None)
+                patch.pop('intensity', None)
+            elif command.expression is not None or command.intensity is not None:
+                patch.pop('muscles', None)
+            patch.update(command.model_dump(exclude_none=True, exclude={'type','seq','gesture'}))
             target = self._resolve(patch)
+            if command.type == 'control.reset':
+                self._gestures.clear()
+            if command.gesture:
+                # One-shot gestures survive subsequent slider messages without replay.
+                self._gestures[command.gesture] = None
             self._patch, self._target = patch, target
             self._seq = command.seq
         return {'type':'control.received','seq':command.seq,'mode':'residual_only'}
@@ -142,6 +173,13 @@ class LiveControlState:
             if self._closed or not self._seq:
                 return controls
             target, seq = self._target, self._seq
+            elapsed = {}
+            for key, start in list(self._gestures.items()):
+                if start is None:
+                    self._gestures[key] = start = pts_ms
+                elapsed[key] = (pts_ms-start)/1000
+                if elapsed[key] > (.24 if key == 'blink' else .62):
+                    del self._gestures[key]
         baseline = np.asarray(controls.get('delta_exp',np.zeros((1,63))),dtype=np.float32).reshape(21,3)
         head_keys = ('delta_yaw','delta_pitch','delta_roll')
         baseline_head = np.array([controls.get(k,0.) for k in head_keys],dtype=np.float32)
@@ -166,6 +204,10 @@ class LiveControlState:
             face_tau = .60
         alpha = np.full((21,3),1-np.exp(-.04/face_tau))
         alpha[[11,15]] = 1-np.exp(-.04/.22)
+        if target.get('muscles'):
+            alpha[:] = 1-np.exp(-.04/.28)
+            alpha[[1,2]] = 1-np.exp(-.04/.16)
+            alpha[[11,15]] = 1-np.exp(-.04/.12)
         current += (desired-current)*alpha
         current_head += np.clip((desired_head-current_head)*(1-np.exp(-.04/.4)),-.24,.24)
         if 'face' not in self._owned:
@@ -180,17 +222,33 @@ class LiveControlState:
         output_head = baseline_head+(current_head-baseline_head)*weight
         result['delta_exp'] = output.reshape(1,63).copy()
         result.update(dict(zip(head_keys,output_head.tolist())))
-        # Always retain final speech articulation while a live face override or
-        # its reset tail is present. No deliberate lid closing is introduced.
+        if 'gaze' in self._owned:
+            result['independent_gaze'] = True
+        if target.get('lock_head') or self._pose_lock:
+            self._pose_lock = float(np.clip(self._pose_lock + (.125 if target.get('lock_head') else -.125), 0, 1))
+            result['pose_lock'] = self._pose_lock*weight
+        if 'nod' in elapsed:
+            result['delta_pitch'] = float(np.clip(output_head[1]+weight*nod_pitch(elapsed['nod']), -10, 10))
+        if 'closure' in target or self._closure > 0:
+            self._closure += float(np.clip(target.get('closure', 0)-self._closure, -.34, .34))
+            result['closure'] = self._closure*weight
+        if 'blink' in elapsed:
+            result['closure'] = max(result.get('closure', 0), blink_weight(round(elapsed['blink']*25))*weight)
+        # Always retain final speech articulation during overrides and reset tails.
         if 'face' in self._owned:
             result['preserve_speech_lips'] = True
-            result['allow_smile_corners'] = expression == 'happy'
-        self._active = bool(target) or not(np.allclose(current,baseline,atol=1e-6) and np.allclose(current_head,baseline_head,atol=1e-4))
+            if 'face' in target:
+                result['rig_face'] = target.get('muscles', False)
+                result['allow_smile_corners'] = expression == 'happy' or target.get('muscles', False)
+            elif np.any(output[[14, 20]]):
+                result['allow_smile_corners'] = True
+        self._active = bool(target or elapsed or self._closure or self._pose_lock) or not(np.allclose(current,baseline,atol=1e-6) and np.allclose(current_head,baseline_head,atol=1e-4))
         self._expression = expression
         if seq != self._applied:
             self._applied = seq
             self._on_applied({'type':'control.applied','seq':seq,'pts_ms':max(0,pts_ms),'mode':'residual_only',
-                'head_deg':dict(zip(('yaw_deg','pitch_deg','roll_deg'),output_head.tolist())),
+                'head_deg':dict(zip(('yaw_deg','pitch_deg','roll_deg'),(result[k] for k in head_keys))),
+                'gestures':list(elapsed),'closure':result.get('closure'),
                 'pupil_delta':output[[11,15]].tolist(),'affect_norm':float(np.linalg.norm(output))})
         if not self._active:
             self._owned.clear()

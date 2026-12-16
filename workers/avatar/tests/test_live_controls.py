@@ -105,10 +105,17 @@ def test_actual_boundary_returns_owned_face_head_and_gaze_to_automatic():
 
 def test_socket_receives_controls_while_sending_video_and_rejects_stale(monkeypatch,tmp_path):
     import asyncio
+    from threading import Event
     from types import SimpleNamespace
     from fastapi.testclient import TestClient
     import app.main as main
     control,_=state()
+    closed = Event()
+    close = control.close
+    def signal_close():
+        close()
+        closed.set()
+    monkeypatch.setattr(control, 'close', signal_close)
     packets=asyncio.Queue()
     packets.put_nowait(('video',40,b'jpeg'))
     turn=SimpleNamespace(packets=packets,websocket_connected=asyncio.Event(),
@@ -126,6 +133,9 @@ def test_socket_receives_controls_while_sending_video_and_rejects_stale(monkeypa
             assert ws.receive_json()['type']=='control.error'
             ws.send_json({'type':'control.reset','seq':2})
             assert ws.receive_json()['type']=='control.received'
+            # Let the server process the disconnect before TestClient cancels its portal.
+            ws.close()
+            assert closed.wait(2)
     with pytest.raises(ValueError,match='closed'):
         control.receive({'type':'control.reset','seq':3})
 
@@ -140,7 +150,7 @@ def test_playback_feedback_bounds_lookahead_and_close_wakes_native_thread():
         entered.set();control.wait_for_frame(1240);completed.set()
     thread=threading.Thread(target=render);thread.start();assert entered.wait(1)
     assert not completed.wait(.03)
-    control.playback({'type':'playback','pts_ms':440})
+    control.playback({'type':'playback','pts_ms':760})
     assert completed.wait(1);thread.join()
     completed.clear()
     thread=threading.Thread(target=lambda:(control.wait_for_frame(1280),completed.set()));thread.start()

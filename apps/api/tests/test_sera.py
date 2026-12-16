@@ -57,6 +57,7 @@ def test_safety_repair_and_low_confidence_override_requested_demonstration(kwarg
 def test_demo_and_support_are_distinct_from_celebration():
     ditto, gaussian = plans("웃어 주세요.", demonstration=True, positive_unit=0)
     assert ditto.expression_test and gaussian.move is None
+    assert ditto.temporal_policy == "sera" and ditto.stance == "plain" and ditto.gaze.mode == "pupil"
     assert ditto.expression == gaussian.emotion == "happy"
     assert ditto.nod is None and not gaussian.nod
     ditto, gaussian = plans("힘들어요.", move="reflect", stance="comfort", positive_unit=0)

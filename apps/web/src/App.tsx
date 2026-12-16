@@ -4,6 +4,7 @@ import { GeometryHandoff, warmGeometryHandoff } from './geometryHandoff'
 import { PerceptionPanel, type PerceptionHandle } from './PerceptionPanel'
 import { IdleCanvas } from './IdleCanvas'
 import { LiveControls } from './LiveControls'
+import { RigStudio, rest, type RigTarget } from './RigStudio'
 import { ListeningPolicy, type ListeningCue } from './listeningPolicy'
 import { TurnDiagnostics } from './TurnDiagnostics'
 import './rendered-video.css'
@@ -158,8 +159,11 @@ function initials(name: string) {
 }
 
 export default function App() {
-  const [mode, setMode] = useState<'wav_test' | 'realtime'>(() =>
-    new URLSearchParams(window.location.search).get('mode') === 'realtime' ? 'realtime' : 'wav_test')
+  const [mode, setMode] = useState<'wav_test' | 'realtime' | 'rig'>(() => {
+    const requested = new URLSearchParams(window.location.search).get('mode')
+    return requested === 'realtime' || requested === 'rig' ? requested : 'wav_test'
+  })
+  const [wavRig,setWavRig]=useState<RigTarget>()
   const [avatars, setAvatars] = useState<Avatar[]>([])
   const [selected, setSelected] = useState('demo-seoyeon')
   const [error, setError] = useState('')
@@ -174,14 +178,17 @@ export default function App() {
       <div className="test-modes" role="group" aria-label="실행 모드">
         <button className={mode === 'wav_test' ? 'selected' : ''} onClick={() => setMode('wav_test')}>WAV 테스트</button>
         <button className={mode === 'realtime' ? 'selected' : ''} onClick={() => setMode('realtime')}>Realtime 대화</button>
+        <button className={mode === 'rig' ? 'selected' : ''} onClick={()=>setMode('rig')}>SERA 제어실</button>
       </div>
-      <select aria-label="아바타 선택" value={avatar?.id ?? ''} onChange={event => setSelected(event.target.value)}>{avatars.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+      <select aria-label="아바타 선택" value={avatar?.id ?? ''} onChange={event => {setWavRig(undefined);setSelected(event.target.value)}}>{avatars.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
       <span>Ditto Realtime · TensorRT 10</span>
       {['127.0.0.1','localhost'].includes(window.location.hostname) &&
         <a href="http://127.0.0.1:5174/gaussian" className="studio-link">3DGS 스튜디오 →</a>}
     </header>
     {error && <p role="alert">{error}</p>}
-    {avatar && <LiveRoom key={`${avatar.id}-${mode}`} avatar={avatar} method="ditto_realtime_trt10" sessionInstruction={SEOYEON_SESSION_INSTRUCTION} mode={mode} apiOnline onExit={() => setMode('wav_test')} />}
+    {avatar && mode==='rig' && <RigStudio key={avatar.id} avatar={avatar} initial={wavRig??rest}
+      onWav={value=>{setWavRig(value);setMode('wav_test')}}/>}
+    {avatar && mode!=='rig' && <LiveRoom wavRig={mode==='wav_test'?wavRig:undefined} clearRig={()=>setWavRig(undefined)} key={`${avatar.id}-${mode}`} avatar={avatar} method="ditto_realtime_trt10" sessionInstruction={SEOYEON_SESSION_INSTRUCTION} mode={mode} apiOnline onExit={() => setMode('wav_test')} />}
   </main>
 }
 
@@ -511,7 +518,7 @@ function Consent({ checked, onChange, children }: { checked: boolean; onChange: 
   return <label className="consent-row"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span className="fake-checkbox">{checked && <Check size={13} />}</span><span>{children}</span></label>
 }
 
-export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit, mode = 'realtime' }: { avatar: Avatar; method: ConversationMethod; sessionInstruction: string; apiOnline: boolean; onExit: () => void; mode?: 'realtime' | 'wav_test' }) {
+export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit, wavRig, clearRig, mode = 'realtime' }: { wavRig?:RigTarget; clearRig?:()=>void; avatar: Avatar; method: ConversationMethod; sessionInstruction: string; apiOnline: boolean; onExit: () => void; mode?: 'realtime' | 'wav_test' }) {
   const wavTest = mode === 'wav_test'
   const [state, setState] = useState<LiveState>('connecting')
   const [sessionId, setSessionId] = useState<string | null>(null)
@@ -1224,7 +1231,7 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
         <div className="video-canvas">
           <div className="stage-glow" />
           <AvatarPortrait avatar={avatar} mode={isSpeaking ? 'talking' : state === 'listening' ? 'listening' : 'idle'} level={audioLevel} large />
-          <IdleCanvas canvasRef={idleImageRef} className={`idle-avatar-video ${renderedAvatarVisible ? 'hidden' : ''} ${idleAvailable ? 'ready' : ''}`} source={listeningCue ? `${idleUrl(avatar.id,listeningCue.kind==='nod'?3:4,idleRevision)}&cue=${listeningCue.id}` : idleUrl(avatar.id, idleVariant, idleRevision)} onComplete={listeningCue ? () => setListeningCue(null) : undefined} onReady={setIdleAvailable} label={`${avatar.name} 대기 아바타 영상`} />
+          <IdleCanvas canvasRef={idleImageRef} className={`idle-avatar-video ${renderedAvatarVisible ? 'hidden' : ''} ${idleAvailable ? 'ready' : ''}`} source={listeningCue ? `${idleUrl(avatar.id,listeningCue.kind==='nod'?3:listeningCue.kind==='continuer'?5:4,idleRevision)}&cue=${listeningCue.id}` : idleUrl(avatar.id, idleVariant, idleRevision)} onComplete={listeningCue ? () => setListeningCue(null) : undefined} onReady={setIdleAvailable} label={`${avatar.name} 대기 아바타 영상`} />
           {realtimeActive ? <canvas ref={realtimeCanvasRef} className={`rendered-avatar-video ${renderedAvatarVisible ? 'visible' : ''}`} aria-label={`${avatar.name} 실시간 아바타 영상`} /> : renderedVideo && (renderedVideo.includes('/live-media/') ? <img className={`rendered-avatar-video ${renderedAvatarVisible ? 'visible' : ''}`} src={renderedVideo} alt={`${avatar.name} 실시간 아바타 영상`} onLoad={() => setStreamReady(true)} onError={() => { setRenderedVideo(undefined); setStreamReady(true) }} /> : <video className={`rendered-avatar-video ${renderedAvatarVisible ? 'visible' : ''}`} src={renderedVideo} autoPlay playsInline onEnded={() => { setRenderedVideo(undefined); setAudioLevel(0.13); setState('ready') }} onError={() => { setRenderedVideo(undefined); setState('ready') }} />)}
           {renderedAudio && <audio ref={renderedAudioRef} src={renderedAudio} preload="auto" onEnded={() => { setRenderedAudio(undefined); setRenderedVideo(undefined); setStreamReady(false); setAudioLevel(0.13); setState('ready') }} onError={() => { setRenderedAudio(undefined); setRenderedVideo(undefined); setStreamReady(false); setAudioLevel(0.13); setState('ready') }} />}
           <div className="ai-watermark"><Sparkles size={13} /> AI AVATAR</div>
@@ -1232,8 +1239,8 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
         </div>
         <div className="affect-control" aria-label="표정 테스트 제어">
           <div className="affect-control-head"><span>감정 · 강도</span><small>{wavTest ? (affectMode === 'auto' ? '얼굴 관측 → 표정 · 진단 강도 65% · API 토큰 없음' : '고정 WAV · API 토큰 사용 없음') : affectMode === 'auto' ? 'SERA · Auto' : 'Manual'}</small></div>
-          {method==='ditto_realtime_trt10'&&<LiveControls socket={realtimeActive?realtimeSocketRef.current:null} displayedPts={()=>displayedPtsRef.current} baseline={liveMotionRef.current}/>}
-          <div className="nonverbal-controls">
+          {method==='ditto_realtime_trt10'&&<LiveControls socket={realtimeActive?realtimeSocketRef.current:null} displayedPts={()=>displayedPtsRef.current} baseline={liveMotionRef.current} rig={wavRig}/>}
+          {!wavRig&&<><div className="nonverbal-controls">
             <label>발화 시선 <select aria-label="발화 시선" value={gazeTest} disabled={state !== 'ready'} onChange={event => setGazeTest(event.target.value as typeof gazeTest)}>
               <option value="default">기존 자동</option><option value="center">정면 유지</option>
               <option value="left">왼쪽 시선</option><option value="right">오른쪽 시선</option>
@@ -1255,6 +1262,7 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
             <span>Intensity</span>
             {affectIntensities.map((value) => <button type="button" key={value} disabled={affectMode === 'auto'} className={affectIntensity === value ? 'selected' : ''} onClick={() => setAffectIntensity(value)}>{Math.round(value * 100)}%</button>)}
           </div>
+          </>}
           <details className="expression-feedback"><summary>표정·립싱크 피드백 / 진단 로그</summary>
             <label>평가할 답변<select value={feedbackTurn} onChange={e => {setFeedbackTurn(e.target.value); setFeedbackStatus('')}}><option value="">답변을 먼저 생성해주세요</option>{diagnosticTurns.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
             <label>증상<select value={feedbackIssue} onChange={e => setFeedbackIssue(e.target.value)}>{[['good','좋음'],['mouth_blur','입·치아 뭉개짐'],['lip_shape','발음과 입 모양 불일치'],['audio_ahead','소리가 먼저 나옴'],['video_ahead','영상이 먼저 움직임'],['weak_expression','표정이 약함'],['no_media','재생 안 됨'],['wrong_observation','사용자 표정 오분류'],['missed_face','얼굴 인식 누락'],['empathy_mismatch','공감 답변·표정 부적절']].map(([v,l]) => <option key={v} value={v}>{l}</option>)}</select></label>
@@ -1275,9 +1283,11 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
       </section>
       {wavTest ? <aside className="wav-test-panel">
         <h3>WAV 표정 테스트</h3>
+        {wavRig&&<><p>SERA 제어실에서 조절한 얼굴·눈·머리 값을 매 발화에 적용합니다. 자동 머리 움직임은 꺼지고 입 모양은 계속 음성을 따릅니다.</p>
+          <button disabled={state!=='ready'} className="secondary-button" onClick={clearRig}>기본 감정 선택으로 복귀</button></>}
         <p className="wav-filename">marin_gpt-4o-mini-tts_1x_2026-09-18T04_03_21-696Z.wav</p>
         <audio ref={wavPreviewRef} controls preload="metadata" src="/api/test-audio" aria-label="테스트 음성 듣기" />
-        <button className="primary-button" disabled={state !== 'ready' || !sessionId} onClick={() => void submitTurn('고정 WAV 표정 테스트')}><Play size={17}/>{state === 'thinking' ? '영상 준비 중' : state === 'speaking' ? '재생 중' : '선택한 감정으로 생성·재생'}</button>
+        <button className="primary-button" disabled={state !== 'ready' || !sessionId} onClick={() => void submitTurn('고정 WAV 표정 테스트')}><Play size={17}/>{state === 'thinking' ? '영상 준비 중' : state === 'speaking' ? '재생 중' : wavRig ? 'SERA 설정으로 생성·재생' : '선택한 감정으로 생성·재생'}</button>
         {state === 'speaking' && <button className="secondary-button" onClick={() => void interrupt()}>재생 중지</button>}
         <p>같은 음성으로 감정만 바꿔 비교합니다. Realtime·TTS·감정 tool call은 호출하지 않습니다.</p>
         <div className="wav-test-history" aria-live="polite">{diagnosticTurns.map(turn => <p key={turn.id}>{turn.label}</p>)}</div>

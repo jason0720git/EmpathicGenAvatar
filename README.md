@@ -5,6 +5,7 @@ One approved portrait photo can be prepared once and reused for live, AI-labelle
 ## SERA live tests on the configured Windows GPU workstation
 
 - Run `./start-local.ps1 -Build` to rebuild the Ditto services and open [Ditto Realtime](http://localhost:4173/?mode=realtime) in Auto mode.
+- Open the [SERA control studio](http://localhost:4173/?mode=rig) to compare a fixed portrait with ten poses, edit eleven facial actions, try eye and head movements, and carry the settings into a WAV test. See [control examples, measured ranges and model review](docs/ditto-sera-rig-20261216.md).
 - Run `./start-gaussian.ps1` for the [3DGS studio](http://127.0.0.1:5174/gaussian) with the 306 renderer and photo generation worker.
 - Run `./start-gaussian.ps1 -NoDocker` for [existing LAM avatars](http://127.0.0.1:5174/gaussian?avatar=lam). Both 3DGS modes use SERA's native Windows James Audio2Face SDK by default.
 

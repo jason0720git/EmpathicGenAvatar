@@ -13,7 +13,7 @@ it('does not nod to silence; acknowledges accumulated speech and short pauses',(
 it('spaces cues, emits at most one glance, resets stale input',()=>{
   const p=new ListeningPolicy(),events:{time:number;cue:string}[]=[]
   for(let t=0;t<20;t+=.04){const cue=p.observe(t,.04);if(cue)events.push({time:t,cue})}
-  expect(events[0].cue).toBe('nod')
+  expect(events[0].cue).toBe('continuer')
   expect(events.filter(e=>e.cue==='glance')).toHaveLength(1)
   for(let i=1;i<events.length;i++)expect(events[i].time-events[i-1].time).toBeGreaterThanOrEqual(3.2)
   expect(p.observe(100,.04)).toBeNull()

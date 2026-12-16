@@ -293,6 +293,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return candidate
         return None
 
+    async def rig_request(endpoint: str, payload: dict | None = None) -> Response:
+        if not isinstance(trt10_renderer, RemoteRenderer):
+            raise HTTPException(409, "Ditto TRT10 renderer is not configured")
+        try:
+            async with httpx.AsyncClient(timeout=45) as client:
+                result = await client.request("GET" if payload is None else "POST",
+                                              f"{trt10_renderer.base_url}/v1/{endpoint}",
+                                              headers=trt10_renderer.headers, json=payload)
+        except httpx.HTTPError as error:
+            raise HTTPException(503, "Ditto renderer unavailable") from error
+        if result.status_code == 409:
+            raise HTTPException(409, "Ditto GPU busy")
+        if result.status_code == 422:
+            raise HTTPException(422, "Invalid rig target")
+        if result.status_code != 200:
+            raise HTTPException(502, "Ditto rig render failed")
+        return Response(result.content, media_type="application/json" if payload is None else "image/jpeg",
+                        headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/ditto/poses")
+    async def get_rig_poses() -> Response:
+        return await rig_request("rig/poses")
+
+    @app.post("/api/avatars/{avatar_id}/rig")
+    async def render_rig_pose(avatar_id: str, target: dict) -> Response:
+        avatar = _avatar_or_404(store, avatar_id)
+        source_path = store.get_source_path(avatar.id)
+        if source_path is None or not source_path.is_file():
+            raise HTTPException(404, "Missing portrait")
+        # The client can choose a stored avatar ID but never the worker's file path.
+        return await rig_request("avatars/rig", {"avatar_id": avatar.id, "source_path": str(source_path),
+                                                 "target": target})
+
     @app.post("/api/avatars/{avatar_id}/idle", status_code=202)
     async def prepare_idle_avatar(avatar_id: str) -> dict[str, str]:
         avatar = _avatar_or_404(store, avatar_id)
@@ -319,7 +352,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def idle_avatar_mjpeg(avatar_id: str, variant: int) -> StreamingResponse:
         _avatar_or_404(store, avatar_id)
         selected = idle_renderer()
-        if selected is None or variant < 0 or variant > 4:
+        if selected is None or variant < 0 or variant > 5:
             raise HTTPException(status_code=404, detail="idle loop not found")
 
         async def proxy_stream():
