@@ -2,6 +2,10 @@
 
 2026-12-18 · [ResearchHub 카드](https://github.com/jason0720git/ResearchHub/blob/main/프로젝트/GenAva-Video.md) · [발화 비교](http://localhost:4173/?mode=rig&rig=cog&review=speech) · [시선 제어실](http://localhost:4173/?mode=rig&rig=cog)
 
+## 전신 자율연구
+
+[⑤ 발화·휴지·재개 안정화](body-study.md) 완료. 운영 보류, 다음 요청 대기. 한 번호에서 진단, 대조 실험, 재확인, 반증, 판정을 끝낸다. 재시도와 보정은 하위 단계로 기록하며 시간 기준으로 번호를 올리지 않는다.
+
 ## 현재 결정
 
 **입술 모양과 발음은 Ditto의 음성 구동에 맡긴다.** A2F 입 모양을 참조하던 [이전 실험](sera-speech-replay-20261218.md)은 종료했다. 표정·눈꺼풀·깜빡임·머리·시선의 시작, 방향, 크기, 복귀를 평가한다. 3DGS와 SERA 자체의 음성 서비스는 별도다.

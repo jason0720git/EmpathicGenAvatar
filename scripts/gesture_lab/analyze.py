@@ -70,38 +70,41 @@ def skeleton(r):
     return np.stack(pts, 1).round(2).tolist()
 
 
-data = {}
-rows = []
-for k, n in {"exact": 70, "conversation": 96, "silent": 70, "prefix": 15}.items():
-    data[k] = {}
-    if k in ("exact", "conversation"):
-        with wave.open(str(root / (k + ".wav")), "wb") as f:
-            f.setparams((1, 2, 16000, 0, "NONE", ""))
-            f.writeframes(Path("../tmp/sera-gesture-probe", k + ".raw").read_bytes())
-    for name, fps in models.items():
-        a = [np.load(root / f"{name}-{k}-{i}.npy") for i in range(5)]
-        assert all(np.isfinite(x).all() and x.shape == a[0].shape for x in a)
-        r = sample(a[0], fps, n)
-        v = speed(r)
-        med = lambda x: round(float(x), 2)
-        row = [
-            k,
-            name,
-            len(a[0]),
-            med(np.median(json.loads((root / f"{name}.json").read_text())[k])),
-            med(np.mean(np.linalg.norm(v, axis=2))),
-            med(np.percentile(np.linalg.norm(np.diff(v, axis=0), axis=2), 95)),
-            med(np.max(np.abs(np.array(a) - a[0]))),
-            med(a[0][:, [12, 13, 14, 15, 16, 17]].std(axis=0).max()),
-        ]
-        print(*row)
-        rows.append(row)
-        data[k][name] = skeleton(r)
-(root / "metrics.json").write_text(json.dumps(rows))
-(root / "index.html").write_text(
-    Path(__file__)
-    .with_name("preview.html")
-    .read_text(encoding="utf8")
-    .replace("/*POSES*/", json.dumps(data)),
-    encoding="utf8",
-)
+if __name__ == "__main__":
+    data = {}
+    rows = []
+    for k, n in {"exact": 70, "conversation": 96, "silent": 70, "prefix": 15}.items():
+        data[k] = {}
+        if k in ("exact", "conversation"):
+            with wave.open(str(root / (k + ".wav")), "wb") as f:
+                f.setparams((1, 2, 16000, 0, "NONE", ""))
+                f.writeframes(
+                    Path("../tmp/sera-gesture-probe", k + ".raw").read_bytes()
+                )
+        for name, fps in models.items():
+            a = [np.load(root / f"{name}-{k}-{i}.npy") for i in range(5)]
+            assert all(np.isfinite(x).all() and x.shape == a[0].shape for x in a)
+            r = sample(a[0], fps, n)
+            v = speed(r)
+            med = lambda x: round(float(x), 2)
+            row = [
+                k,
+                name,
+                len(a[0]),
+                med(np.median(json.loads((root / f"{name}.json").read_text())[k])),
+                med(np.mean(np.linalg.norm(v, axis=2))),
+                med(np.percentile(np.linalg.norm(np.diff(v, axis=0), axis=2), 95)),
+                med(np.max(np.abs(np.array(a) - a[0]))),
+                med(a[0][:, [12, 13, 14, 15, 16, 17]].std(axis=0).max()),
+            ]
+            print(*row)
+            rows.append(row)
+            data[k][name] = skeleton(r)
+    (root / "metrics.json").write_text(json.dumps(rows))
+    (root / "index.html").write_text(
+        Path(__file__)
+        .with_name("preview.html")
+        .read_text(encoding="utf8")
+        .replace("/*POSES*/", json.dumps(data)),
+        encoding="utf8",
+    )

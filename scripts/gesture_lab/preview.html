@@ -8,17 +8,33 @@
 <p>흰색은 몸통과 하체, 청록색과 주황색은 양팔입니다. 팔이 갑자기 튀는지, 강조할 때 동작이 어울리는지 비교해 보세요.</p></main>
 <script>
 const data=/*POSES*/;
-const audio=document.querySelector('audio'), clip=document.querySelector('select'),button=document.querySelector('button'),ctx=document.querySelector('canvas').getContext('2d');
+const study = Boolean(data.emage);
+const pick = document.createElement('select');
+if(study){
+ document.title='GenAva ⑤ · 안정화 비교';
+ document.querySelector('h2').textContent='GenAva ⑤ · 팔 동작 안정화';
+ const list=document.querySelector('#clip');
+ list.add(new Option('발화 1 → 무음 → 발화 2','pause0'));
+ list.add(new Option('발화 2 → 무음 → 발화 1','pause1'));
+ pick.add(new Option('EMAGE · 조건부 후보','emage'));
+ pick.add(new Option('GestureLSM · 재검증 실패','lsm'));
+ pick.add(new Option('CaMN · 실패 대조','camn'));
+ if(data.limited)pick.add(new Option('EMAGE · 복귀 속도 제한','limited'));
+ pick.setAttribute('aria-label','모델');
+ list.before(pick);
+ document.querySelector('main p:last-child').textContent='휴지 시험에서는 2.0~3.2초가 무음입니다. 멈춘 손의 위치와 다시 말할 때의 반동을 비교하세요. CaMN은 무음 감쇠가 없는 실패 대조입니다.';
+}
+const audio=document.querySelector('audio'), clip=document.querySelector('#clip'),button=document.querySelector('button'),ctx=document.querySelector('canvas').getContext('2d');
 let side=false;
 clip.onchange=()=>{audio.src=clip.value+'.wav';audio.play()};
 button.onclick=()=>{side=!side;button.textContent=side?'정면 보기':'측면 보기'};
 function draw(){
  ctx.clearRect(0,0,1080,510);
  ctx.lineWidth=9;ctx.lineJoin=ctx.lineCap='round';ctx.textAlign='center';ctx.font='bold 22px system-ui';
- Object.values(data[clip.value]).forEach((frames,i)=>{
+ Object.values((study?data[pick.value]:data)[clip.value]).forEach((frames,i)=>{
  const p=frames[Math.min(frames.length-1,Math.floor(audio.currentTime*15))];
- const xy=j=>[180+360*i+2.1*p[j][side?2:0],235-2.1*p[j][1]];
- ctx.fillStyle='#edf3ff';ctx.fillText(['CaMN','EMAGE','GestureLSM'][i],180+360*i,40);
+ const xy=j=>[(study?270+540*i:180+360*i)+2.1*p[j][side?2:0],235-2.1*p[j][1]];
+ ctx.fillStyle='#edf3ff';ctx.fillText((study?['원본','보정']:['CaMN','EMAGE','GestureLSM'])[i],(study?270+540*i:180+360*i),40);
  ctx.beginPath();ctx.arc(...xy(15),21,0,Math.PI*2);ctx.fill();
  [[10,7,4,1,0,2,5,8,11],[0,3,6,9,12,15],[9,13,16,18,20],[9,14,17,19,21]].forEach((chain,k)=>{
  ctx.strokeStyle=['#a1b9d4','#edf3ff','#53dfca','#ffae6e'][k];ctx.beginPath();chain.forEach(j=>ctx.lineTo(...xy(j)));ctx.stroke();
