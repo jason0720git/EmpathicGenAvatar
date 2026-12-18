@@ -348,9 +348,13 @@ class BlinkAwareMotionStitch:
             x_d_info = self._ease_pose(x_s_info, x_d_info, kwargs)
         if self.live_controls is not None:
             live_frame = self.inner.idx-self.live_preroll
-            self.live_controls.wait_for_frame(live_frame*40)
-            boundary_weight = self.live_timeline.boundary_weight(live_frame) if self.live_timeline is not None else 1
-            kwargs = self.live_controls.apply(kwargs, live_frame*40, boundary_weight)
+            # The SDK still stitches overlap/padding after the last packet.
+            # Those frames have no browser PTS to acknowledge. Waiting for
+            # them stalls the return to idle until the feedback timeout.
+            if self.live_timeline is None or self.live_timeline.accepts_video(live_frame*40):
+                self.live_controls.wait_for_frame(live_frame*40)
+                boundary_weight = self.live_timeline.boundary_weight(live_frame) if self.live_timeline is not None else 1
+                kwargs = self.live_controls.apply(kwargs, live_frame*40, boundary_weight)
         if self.calibration:
             self.calibration.adjust(kwargs)
         # Attenuate the audio driver's pose before the source-relative mix.
@@ -471,14 +475,15 @@ class BlinkAwareMotionStitch:
             # talk boundaries, and do not let lip protection remove it.
             result = (source, driving + rest_mouth_offset(x_s_info["scale"], self.rest_mouth_gain))
         return result
-# StreamSDK prepends three 40 ms chunks for its causal frontend and its
-# Audio2Motion overlap adds another ten frames.  Those 13 frames are context,
-# not part of the caller's WAV timeline, and must never be presented at PTS 0.
+# Silent loops and offline exports keep the original frontend + overlap
+# offset. For streamed speech the frontend already slices its context.
+# Calibrate against the emitted PCM and pixels (docs/sera-neutral-body.md).
 DITTO_CHUNKSIZE = (3, 5, 2)
 DITTO_PREROLL_FRAMES = 13
+DITTO_SPEECH_PREROLL_FRAMES = 11
 # Increment whenever the generated idle media semantics change, so existing
 # cached loops cannot mask a behavior fix in a browser session.
-IDLE_ASSET_VERSION = 17  # Source-anchored quiet idles and staggered blink tracks.
+IDLE_ASSET_VERSION = 18  # Neutral portrait plus a removable SERA warmth layer.
 IDLE_FPS = 25
 IDLE_FRAME_COUNT = 400  # 16 seconds, not a slowed-down 8-second clip
 # Real talking turns reserve a small silent motion bridge at each edge. The
@@ -814,6 +819,26 @@ def build_idle_ctrl_info(variant: int, frame_count: int, frame_offset: int = 0, 
             controls[frame]["delta_exp"] = gaze_delta
             controls[frame]["preserve_speech_lips"] = True
     return controls
+
+
+def apply_sera_idle(control: dict, frame: int, variant: int, profile: Calibration | None = None) -> None:
+    """Layer Companion's warm Neutral over a truly unposed source.
+
+    Close the movement envelope before adding warmth. Otherwise every loop
+    boundary and every listening cue briefly resets the smile to zero.
+    """
+    edge = control.pop("boundary_alpha")
+    for key in ("delta_yaw", "delta_pitch", "delta_roll", "closure"):
+        control[key] *= edge
+    t = frame / IDLE_FPS
+    # The endpoints always meet at the same expression, including short cues.
+    gain = .94 + edge * (.04*np.sin(.71*t) + .02*np.sin(.31*t))
+    if variant >= 2:
+        gain = .94 + edge * (-.04 + .06*np.sin(np.pi*min(t/1.8, 1.)))
+    encode = profile.face if profile else face_delta
+    smile = encode(POSES["Neutral"]).reshape(1, 63) * np.float32(.80*gain)
+    control.update(delta_exp=smile + control.get("delta_exp", 0)*edge,
+                   allow_smile_corners=True, preserve_speech_lips=True, rig_face=True)
 
 
 def idle_blink_open_frames(variant: int) -> list[int]:
@@ -1168,7 +1193,7 @@ class DittoLiveRuntime:
         # Caller holds the SDK lock. All probes finish before setting up a stream.
         from .paired_clip import target
         if avatar_id not in self.calibrations:
-            sdk, source = self._load_sdk(), self.avatar_sources[avatar_id]
+            sdk, source = self._load_sdk(), self._source_for_render(avatar_id)
             def probe(row, profile):
                 return render_rig(sdk, source, rig_controls(target(row), profile))
             try:
@@ -1180,7 +1205,7 @@ class DittoLiveRuntime:
     def _preview_blocking(self, avatar_id: str, source: Path, target: RigFrame) -> bytes:
         self._register_avatar(avatar_id, source)
         profile = self.calibration(avatar_id) if target.cog else None
-        rgb = render_rig(self._load_sdk(), self.avatar_sources[avatar_id], rig_controls(target, profile))
+        rgb = render_rig(self._load_sdk(), self._source_for_render(avatar_id), rig_controls(target, profile))
         ok, jpg = cv2.imencode('.jpg', cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 96])
         if not ok:
             raise RuntimeError('Cannot encode rig preview')
@@ -1206,6 +1231,10 @@ class DittoLiveRuntime:
         # The runtime lock serializes setup/render across avatars. Always restore
         # the native matte when switching to an avatar without a registered one.
         self.putback.mask_ori_float = self.head_masks.get(avatar_id, self.native_putback_mask)
+        # The shared SDK also carries a contour correction for the older
+        # portraits. The new Sera has closed lips at rest without that bias.
+        if self.sdk is not None:
+            self.sdk.motion_stitch.rest_mouth_gain = 0. if avatar_id in self.head_masks else REST_MOUTH_GAIN
         return self.avatar_sources[avatar_id]
 
     def _warm_avatar(self, avatar_id: str, loop: asyncio.AbstractEventLoop) -> None:
@@ -1336,6 +1365,8 @@ class DittoLiveRuntime:
         for i, closure in enumerate(idle_blinks):
             control = ctrl_info[i+DITTO_PREROLL_FRAMES]
             control['closure'] = float(closure)
+            if anchored:
+                apply_sera_idle(control, i, variant, profile)
             if profile:
                 control['independent_gaze'] = True
                 profile.adjust(control)
@@ -1756,7 +1787,7 @@ class DittoRealtimeRuntime(DittoLiveRuntime):
         # These variants only alter which initial causal-context frames are
         # presented; they do not claim to reduce upstream model computation.
         # They are benchmark-only until first-phoneme quality and sync pass.
-        return {"fast_preroll9": 9, "fast_preroll5": 5}.get(render_profile, DITTO_PREROLL_FRAMES)
+        return {"fast_preroll9": 9, "fast_preroll5": 5}.get(render_profile, DITTO_SPEECH_PREROLL_FRAMES)
 
     def _write_pipeline_profile(
         self,
@@ -2086,7 +2117,7 @@ class DittoRealtimeRuntime(DittoLiveRuntime):
             "boundary_policy": "direct_live_handoff_v12",
             "native_driving_keys": "ditto_default",
             "pose_filter": "two_stage_042_gain_056" if ease_pose else "off",
-            "rest_mouth": {"profile": REST_MOUTH_PROFILE, "gain": REST_MOUTH_GAIN,
+            "rest_mouth": {"profile": REST_MOUTH_PROFILE, "gain": 0. if body.avatar_id in self.head_masks else REST_MOUTH_GAIN,
                            "stage": "post_speech_protection_and_boundary", "idle_asset_version": IDLE_ASSET_VERSION},
             "boundary_lead_frames": DITTO_TURN_LEAD_FRAMES,
             "boundary_tail_frames": DITTO_TURN_TAIL_FRAMES,

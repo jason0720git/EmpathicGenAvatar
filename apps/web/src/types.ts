@@ -47,6 +47,7 @@ export interface AffectIntent {
 }
 
 export interface MotionPlan {
+  stance?: 'plain' | 'comfort' | 'steady' | 'encourage' | 'celebrate' | 'surprise' | null
   temporal_policy?: 'steady' | 'sobia' | 'sera'
   expression_render_mode?: 'off' | 'native' | 'legacy' | 'speech_safe'
   expression: ExpressionIntent

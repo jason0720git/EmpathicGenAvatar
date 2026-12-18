@@ -77,7 +77,10 @@ def test_registration_invalidates_personal_fit_on_source_change(tmp_path,monkeyp
     worker = main.DittoLiveRuntime(SimpleNamespace(data_root=tmp_path))
     original = tmp_path / "input"
     original.write_bytes(b"first")
-    worker.sdk = SimpleNamespace(avatar_registrar=lambda *args,**kwargs: {"x_s_info_lst":[{}]})
+    worker.native_putback_mask = None
+    worker.putback = SimpleNamespace()
+    worker.sdk = SimpleNamespace(avatar_registrar=lambda *args,**kwargs: {"x_s_info_lst":[{}]},
+                                 motion_stitch=SimpleNamespace())
     worker._register_avatar("a", original)
     monkeypatch.setattr(main, "calibrate", lambda probe:profile())
     first = worker.calibration("a")

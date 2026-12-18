@@ -44,8 +44,11 @@ export function MuscleEditor({muscles,change}:{muscles:Muscles;change:(face:Musc
     change(Object.fromEntries(Object.entries(poses[key]).map(([action,v])=>[action,Number((v*amount).toFixed(3))])))
   }
   return <div className="rig-editor">
-    <div className="rig-presets">{Object.keys(poses).map(key=>
-      <button type="button" key={key} title={key} aria-pressed={selected===key} onClick={()=>apply(key,1)}>{names[key]??key}</button>)}</div>
+    <div className="rig-presets">
+      {poses.Neutral && <button type="button" onClick={()=>apply('Neutral',.752)}
+        aria-pressed={selected==='Neutral'&&strength===.752}>대기 미소</button>}
+      {Object.keys(poses).map(key=>
+      <button type="button" key={key} title={key} aria-pressed={selected===key&&!(key==='Neutral'&&strength===.752)} onClick={()=>apply(key,1)}>{names[key]??key}</button>)}</div>
     {error&&<small>시범 표정을 불러오지 못했습니다. TRT10 워커를 확인하세요.</small>}
     {selected&&poses[selected]&&<RigSlider label="시범 표정 강도" value={strength} onChange={v=>apply(selected,v)}/>}
     <div className="rig-section-title"><strong>얼굴 동작</strong>
@@ -102,7 +105,10 @@ export function RigStudio({avatar,initial,onWav,cog=false}:{cog?:boolean;avatar:
   useEffect(()=>{
     const controller=new AbortController(),signal=controller.signal
     const draw=(canvas:HTMLCanvasElement|null,image:HTMLImageElement)=>{
-      if (!signal.aborted)canvas?.getContext('2d')?.drawImage(image,0,0,512,512)
+      // Keep the registration crop's uncovered border outside both previews.
+      if(signal.aborted)return
+      const inset=avatar.id==='demo-seoyeon'?26:0
+      canvas?.getContext('2d')?.drawImage(image,inset,inset,512-2*inset,512-2*inset,0,0,512,512)
     }
     async function run(){
       setError('');setStatus(cog&&!profile?'인물별 자동 보정 중':'생성 중')

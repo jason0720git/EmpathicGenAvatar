@@ -1,7 +1,7 @@
 .test-studio { max-width: 1920px; margin: 0 auto; padding: 24px; }
-.test-toolbar { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 24px; }
+.test-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
 .test-toolbar > span { margin-left: auto; color: #92a7d5; font-size: 14px; }
-.test-toolbar select { background: #141d38; color: #edf1ff; border: 1px solid #303959; padding: 10px; border-radius: 8px; }
+.test-toolbar select { max-width:100%; font-size:14px; background: #141d38; color: #edf1ff; border: 1px solid #303959; padding: 10px; border-radius: 8px; }
 .test-modes { display: flex; gap: 6px; padding: 5px; background: #111931; border-radius: 12px; }
 .test-modes button { padding: 12px 22px; border: 0; border-radius: 8px; color: #a9b8db; background: transparent; }
 .test-modes button.selected { background: #b697f6; color: #11162a; font-weight: 700; }
@@ -51,3 +51,11 @@
 .head-cue-panel small { display: block; margin-top: 8px; }
 .head-cue-panel button { padding: 6px 12px; border-radius: 6px; border: 1px solid #70679c; background: #28223d; color: #eeecff; cursor: pointer; }
 .head-cue-panel button:disabled { opacity: .5; cursor: default; }
+
+.test-studio .body-stage { display:none; position:absolute; inset:0; z-index:3; width:100%; height:100%; object-fit:contain;
+  background:#c9c3c3;
+}
+.test-studio .body-stage.active { display:block; }
+.test-studio .body-note { font-size:12px; pointer-events:none; position:absolute; z-index:5; bottom:1rem; left:1rem; padding:.5rem; background:#141d38; color:white; border-radius:6px; }
+.test-studio .video-canvas:has(.body-stage.active) .video-bottom { display:none; }
+.test-studio .video-canvas:has(.body-stage.active) .ai-watermark { z-index:4; }

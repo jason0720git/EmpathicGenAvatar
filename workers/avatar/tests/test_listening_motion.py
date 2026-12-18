@@ -98,3 +98,47 @@ def test_alternate_loop_requires_complete_matching_manifest_and_never_includes_c
     assert idle_playlist(first,3,paths,second)==paths
     write(second,1,'old')
     assert idle_playlist(first,0,paths,second)==paths
+
+
+def test_sera_idle_smile_is_separate_from_zero_and_matches_across_cues():
+    from app.main import apply_sera_idle, POSES, face_delta
+
+    expected = face_delta(POSES['Neutral']).reshape(1,63) * .752
+    assert np.linalg.norm(expected) > 0
+    for variant in range(6):
+        count = idle_frame_count(variant)
+        controls = build_idle_ctrl_info(variant, count)
+        for i in (0, count-1):
+            row = controls[i]
+            row['closure'] = .5
+            apply_sera_idle(row, i, variant)
+            np.testing.assert_allclose(row['delta_exp'], expected, atol=1e-8)
+            assert row['closure'] == row['delta_pitch'] == row['delta_yaw'] == row['delta_roll'] == 0
+            assert row['allow_smile_corners'] and row['preserve_speech_lips']
+        if variant == 3:
+            controls[13]['closure'] = .9
+            apply_sera_idle(controls[13], 13, variant)
+            assert controls[13]['closure'] == .9 and controls[13]['delta_pitch'] > 2.4
+
+
+def test_neutral_sera_does_not_inherit_mouth_correction_from_previous_avatar():
+    from app.main import REST_MOUTH_GAIN
+
+    runtime = DittoLiveRuntime(SimpleNamespace(sampling_timesteps=1))
+    runtime.native_putback_mask = None
+    runtime.putback = SimpleNamespace()
+    runtime.head_masks['demo-seoyeon'] = np.ones((2,2), np.float32)
+    runtime.sdk = SimpleNamespace(motion_stitch=SimpleNamespace())
+    runtime.avatar_sources.update({'demo-seoyeon':{}, 'other':{}})
+    for key, gain in [('other', REST_MOUTH_GAIN), ('demo-seoyeon', 0), ('other', REST_MOUTH_GAIN)]:
+        runtime._source_for_render(key)
+        assert runtime.sdk.motion_stitch.rest_mouth_gain == gain
+
+
+def test_streaming_speech_uses_calibrated_offset_and_preserves_benchmark_profiles():
+    from app.main import DittoRealtimeRuntime, DITTO_PREROLL_FRAMES
+
+    preroll = DittoRealtimeRuntime._preroll_frames_for
+    assert preroll('quality') == preroll('fast') == 11
+    assert preroll('fast_preroll9') == 9 and preroll('fast_preroll5') == 5
+    assert DITTO_PREROLL_FRAMES == 13

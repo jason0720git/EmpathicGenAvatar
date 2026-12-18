@@ -112,6 +112,26 @@ def test_face_override_is_applied_inside_blink_and_lip_protection():
     assert events[0]['pts_ms']==0
 
 
+def test_stitch_padding_never_waits_for_unpresentable_video(monkeypatch):
+    from app.main import RealtimePcmTimeline
+    class Stitch:
+        idx = 11
+        def __call__(self, source, driving, **kwargs):
+            self.idx += 1
+            return source, driving
+    timeline = RealtimePcmTimeline(25,25)
+    timeline.append(np.ones(640, dtype=np.int16))
+    timeline.finish()
+    state_under_test,_ = state()
+    waited = []
+    monkeypatch.setattr(state_under_test, 'wait_for_frame', waited.append)
+    wrapper = BlinkAwareMotionStitch(Stitch())
+    wrapper.set_live_controls(state_under_test,11,timeline)
+    for _ in range(68):
+        wrapper(None,None)
+    assert waited == list(range(0,51*40,40))
+
+
 def test_actual_boundary_returns_owned_face_head_and_gaze_to_automatic():
     control,_=state()
     control.receive({'type':'control','seq':1,'expression':'happy','intensity':.7,'head':{'yaw_deg':5},'gaze':{'x':.8}})

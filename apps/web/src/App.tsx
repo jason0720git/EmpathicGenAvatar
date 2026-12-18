@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { GestureAudio, modes, pcmLevel, type BodyMode, type BodyClock } from './bodyMotion'
 import { beginIdleEntryTransition, beginTransition, drawTransition, drawLiveExit, ENTRY_MIX_MS, EXIT_TAIL_MS, TRANSITION_MS, type AvatarTransition } from './avatarTransition'
 import { GeometryHandoff, warmGeometryHandoff } from './geometryHandoff'
 import { PerceptionPanel, type PerceptionHandle } from './PerceptionPanel'
@@ -160,6 +161,9 @@ function initials(name: string) {
     .toUpperCase()
 }
 
+const isBodyLab=['127.0.0.1','localhost'].includes(location.hostname)
+const BodyStage = lazy(()=>import('./BodyStage'))
+
 export default function App() {
   const [mode, setMode] = useState<'wav_test' | 'realtime' | 'rig'>(() => {
     const requested = new URLSearchParams(window.location.search).get('mode')
@@ -169,6 +173,11 @@ export default function App() {
   const [wavRig,setWavRig]=useState<RigTarget>()
   const [avatars, setAvatars] = useState<Avatar[]>([])
   const [selected, setSelected] = useState('demo-seoyeon')
+  const [body,setBody] = useState<BodyMode>(()=>{
+    const choice=new URLSearchParams(location.search).get('body')
+    if(choice==='learned'&&!isBodyLab)return 'beat'
+    return Object.keys(modes).includes(choice??'') ? choice as BodyMode : 'portrait'
+  })
   const [error, setError] = useState('')
   useEffect(() => {
     let alive = true
@@ -188,6 +197,10 @@ export default function App() {
         <option value="classic">기존 Ditto</option>
         <option value="cog">CogPortrait 방식 · 인물별 자동 보정</option>
       </select>
+      {avatar?.id==='demo-seoyeon' && mode!=='rig' &&
+        <select value={body} aria-label="세라 화면과 전신 동작" onChange={e=>setBody(e.target.value as BodyMode)}>
+          {Object.entries(modes).filter(([id])=>id!=='learned'||isBodyLab).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+        </select>}
       <span>Ditto Realtime · TensorRT 10</span>
       {['127.0.0.1','localhost'].includes(window.location.hostname) &&
         <a href="http://127.0.0.1:5174/gaussian" className="studio-link">3DGS 스튜디오 →</a>}
@@ -195,7 +208,7 @@ export default function App() {
     {error && <p role="alert">{error}</p>}
     {avatar && mode==='rig' && <RigStudio key={avatar.id} cog={cog} avatar={avatar} initial={wavRig??rest}
       onWav={value=>{setWavRig(value);setMode('wav_test')}}/>}
-    {avatar && mode!=='rig' && <LiveRoom cog={cog} wavRig={mode==='wav_test'?wavRig:undefined} clearRig={()=>setWavRig(undefined)} key={`${avatar.id}-${mode}-${cog}`} avatar={avatar} method="ditto_realtime_trt10" sessionInstruction={avatar.id === 'demo-seoyeon' ? SERA_SESSION_INSTRUCTION : DEFAULT_SESSION_INSTRUCTION} mode={mode} apiOnline onExit={() => setMode('wav_test')} />}
+    {avatar && mode!=='rig' && <LiveRoom bodyMode={avatar.id==='demo-seoyeon' ? body : 'portrait'} cog={cog} wavRig={mode==='wav_test'?wavRig:undefined} clearRig={()=>setWavRig(undefined)} key={`${avatar.id}-${mode}-${cog}`} avatar={avatar} method="ditto_realtime_trt10" sessionInstruction={avatar.id === 'demo-seoyeon' ? SERA_SESSION_INSTRUCTION : DEFAULT_SESSION_INSTRUCTION} mode={mode} apiOnline onExit={() => setMode('wav_test')} />}
   </main>
 }
 
@@ -525,7 +538,7 @@ function Consent({ checked, onChange, children }: { checked: boolean; onChange: 
   return <label className="consent-row"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span className="fake-checkbox">{checked && <Check size={13} />}</span><span>{children}</span></label>
 }
 
-export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit, wavRig, clearRig, cog=false, mode = 'realtime' }: { cog?:boolean; wavRig?:RigTarget; clearRig?:()=>void; avatar: Avatar; method: ConversationMethod; sessionInstruction: string; apiOnline: boolean; onExit: () => void; mode?: 'realtime' | 'wav_test' }) {
+export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit, wavRig, clearRig, cog=false, bodyMode='portrait', mode = 'realtime' }: { bodyMode?:BodyMode; cog?:boolean; wavRig?:RigTarget; clearRig?:()=>void; avatar: Avatar; method: ConversationMethod; sessionInstruction: string; apiOnline: boolean; onExit: () => void; mode?: 'realtime' | 'wav_test' }) {
   const wavTest = mode === 'wav_test'
   const [state, setState] = useState<LiveState>('connecting')
   const [sessionId, setSessionId] = useState<string | null>(null)
@@ -646,6 +659,12 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
   const idleImageRef = useRef<HTMLCanvasElement>(null)
   const realtimeSocketRef = useRef<WebSocket | null>(null)
   const displayedPtsRef = useRef(-1)
+  const bodyClock = useRef<BodyClock>({turn:0,pts:-1,levels:new Map()})
+  const collectBodyAudio = useRef(false)
+  useEffect(()=>{
+    collectBodyAudio.current=!wavTest&&bodyMode==='learned'&&isBodyLab
+    if(!collectBodyAudio.current)bodyClock.current.audio=undefined
+  },[bodyMode,wavTest])
   const liveMotionRef = useRef<MotionPlan|undefined>(undefined)
   const realtimeAudioRef = useRef<AudioContext | null>(null)
   const sessionRef = useRef<string | null>(null)
@@ -729,6 +748,7 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
   }, [renderedAudio, streamReady])
 
   const stopRealtime = () => {
+    bodyClock.current.audio=undefined
     visualEpochRef.current += 1
     if (realtimeVisualTimerRef.current) window.clearTimeout(realtimeVisualTimerRef.current)
     const socket = realtimeSocketRef.current
@@ -744,6 +764,8 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
   const startRealtime = (streamPath: string, turnId: string, turnStartedAt: number) => {
     stopRealtime()
     displayedPtsRef.current=-1
+    bodyClock.current={turn:bodyClock.current.turn+1,pts:-1,levels:new Map(),
+      stance:liveMotionRef.current?.stance,expression:liveMotionRef.current?.expression}
     const context = new AudioContext()
     realtimeAudioRef.current = context
     // Do not anchor media time when the socket opens: GPU warm-up can take
@@ -858,6 +880,7 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
           }
           lastPresentedPts = ptsMs
           displayedPtsRef.current=ptsMs
+          bodyClock.current.pts=ptsMs
           canvas.dataset.ptsMs=String(ptsMs)
           if(method==='ditto_realtime_trt10'&&socket.readyState===1&&ptsMs-lastFeedbackPts>=160){
             socket.send(JSON.stringify({type:'playback',pts_ms:ptsMs}))
@@ -901,6 +924,9 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
       const buffer = context.createBuffer(1, pcm.length, 16000)
       const channel = buffer.getChannelData(0)
       for (let index = 0; index < pcm.length; index += 1) channel[index] = pcm[index] / 32768
+      for(let i=0;i<channel.length;i+=640){
+        bodyClock.current.levels.set(ptsMs+i/16,pcmLevel(channel.subarray(i,i+640)))
+      }
       const source = context.createBufferSource()
       source.buffer = buffer
       source.connect(context.destination)
@@ -939,6 +965,7 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
             Number.isInteger(timing.tail_start_ms)&&timing.tail_start_ms>=0&&
             Number.isInteger(timing.video_end_ms)&&timing.video_end_ms-timing.tail_start_ms===EXIT_TAIL_MS){
             knownTailStart=timing.tail_start_ms
+            bodyClock.current.end=timing.tail_start_ms
             telemetry('stream_timing',{tail_start_ms:timing.tail_start_ms,video_end_ms:timing.video_end_ms})
           }
         }catch{ /* Other diagnostics cannot alter the media clock. */ }
@@ -955,6 +982,10 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
         telemetry('first_packet', { kind, pts_ms: ptsMs })
       }
       if (kind === 1) {
+        if(collectBodyAudio.current){
+          bodyClock.current.audio??=new GestureAudio()
+          bodyClock.current.audio.append(ptsMs,new Int16Array(payload))
+        }
         if (mediaStart === null) {
           pendingAudio.push([ptsMs, payload])
           startWhenBuffered()
@@ -970,6 +1001,8 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
         void decodeAndDraw(ptsMs, payload)
       } else if (kind === 3) {
         receivedEnd = true
+        bodyClock.current.end??=lastVideoPacketPts+40-EXIT_TAIL_MS
+        if(bodyClock.current.audio)bodyClock.current.audio.ended=true
         ended = true
         // End-of-network is not end-of-playback. Follow the last actual
         // video PTS (including the rendered tail), not a fixed freeze delay.
@@ -1329,6 +1362,8 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
             onComplete={listeningCue ? () => finishCue(listeningCue) : undefined} onReady={setIdleAvailable} label={`${avatar.name} 대기 아바타 영상`} />}
           {realtimeActive ? <canvas ref={realtimeCanvasRef} className={`rendered-avatar-video ${renderedAvatarVisible ? 'visible' : ''}`} aria-label={`${avatar.name} 실시간 아바타 영상`} /> : renderedVideo && (renderedVideo.includes('/live-media/') ? <img className={`rendered-avatar-video ${renderedAvatarVisible ? 'visible' : ''}`} src={renderedVideo} alt={`${avatar.name} 실시간 아바타 영상`} onLoad={() => setStreamReady(true)} onError={() => { setRenderedVideo(undefined); setStreamReady(true) }} /> : <video className={`rendered-avatar-video ${renderedAvatarVisible ? 'visible' : ''}`} src={renderedVideo} autoPlay playsInline onEnded={() => { setRenderedVideo(undefined); setAudioLevel(0.13); setState('ready') }} onError={() => { setRenderedVideo(undefined); setState('ready') }} />)}
           {renderedAudio && <audio ref={renderedAudioRef} src={renderedAudio} preload="auto" onEnded={() => { setRenderedAudio(undefined); setRenderedVideo(undefined); setStreamReady(false); setAudioLevel(0.13); setState('ready') }} onError={() => { setRenderedAudio(undefined); setRenderedVideo(undefined); setStreamReady(false); setAudioLevel(0.13); setState('ready') }} />}
+          {bodyMode!=='portrait' &&
+            <Suspense fallback={null}><BodyStage wavTest={wavTest} mode={bodyMode} clock={bodyClock} idle={idleImageRef} live={realtimeCanvasRef}/></Suspense>}
           <div className="ai-watermark"><Sparkles size={13} /> AI AVATAR</div>
           <div className="video-bottom"><div className="avatar-nameplate"><span className="avatar-mini">{initials(avatar.name)}</span><div><strong>{avatar.name}</strong><small>{avatar.persona}</small></div></div><div className="engine-badge"><span className="metric-dot mint" /> {avatar.engine === 'remote' ? method === 'ditto_realtime_trt10' ? 'Ditto TRT 10 · GPU' : method === 'ditto_realtime_fast' ? 'Ditto Fast Lane · GPU' : method === 'ditto_realtime' ? 'Ditto Realtime · GPU' : 'Ditto Default · GPU' : '브라우저 미리보기'}</div></div>
         </div>

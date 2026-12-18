@@ -1,3 +1,5 @@
 # Keep shipped avatar images and the reusable audio fixture out of Git blobs.
 apps/api/app/assets/*.png filter=lfs diff=lfs merge=lfs -text
 apps/api/app/assets/*.wav filter=lfs diff=lfs merge=lfs -text
+apps/web/public/sera-body/*.png filter=lfs diff=lfs merge=lfs -text
+apps/web/public/sera-body/*.mp4 filter=lfs diff=lfs merge=lfs -text
