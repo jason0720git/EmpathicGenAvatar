@@ -99,7 +99,13 @@ async def run(args):
     cache = CacheStore(config.data_root / "avatar-cache")
     renderer = DittoRealtimeRuntime(dataclasses.replace(config, data_root=path, profile_first_turn=False))
     for who in args.avatars:
-        source = path/"nala.png" if who=="nala" else Path(cache.get("demo-"+who)["source_path"])
+        if who == "seoyeon":
+            # The live demo ID now resolves to Sera. Preserve the study identity.
+            source = config.data_root / "uploads" / "default-korean-idol-woman-avatar.png"
+            if hashlib.sha256(source.read_bytes()).hexdigest() != "57038c9e72212cb93b912f02a32c55e51fa5b6aefd7d2fcfe9751fd34298581e":
+                raise ValueError("Archived Seoyeon portrait does not match the study")
+        else:
+            source = path/"nala.png" if who=="nala" else Path(cache.get("demo-"+who)["source_path"])
         renderer._register_avatar(who,source)
         profile = renderer.calibration(who)
         residual = None

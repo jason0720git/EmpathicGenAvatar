@@ -45,11 +45,23 @@ export class ListeningPolicy {
   private elapsed = 0
   private lastCue = -Infinity
   private glanced = false
+  private lastNod = -Infinity
+
+  markNod(now: number) {
+    this.lastNod = now
+    this.lastCue = now
+  }
+
+  recentNodMs(now: number) {
+    const age = Math.round((now - this.lastNod) * 1000)
+    return age >= 0 && age < 2200 ? age : undefined
+  }
+
   reset() {
     this.previous = -1
     this.speech = new CapturedSpeech()
     this.elapsed = 0
-    this.lastCue = -Infinity
+    // Reset the speech detector, preserving reservations across turn boundaries.
     this.glanced = false
   }
   observe(now: number, rms: number): ListeningCue | null {

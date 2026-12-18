@@ -22,8 +22,8 @@ DEFAULT_AVATARS = (
         "차분하고 명료하게 대화하는 AI 생성 한국어 데모 아바타",
     ),
     (
-        "demo-seoyeon", "default-korean-idol-woman-avatar.png", "서연 · Idol Demo",
-        "세련되고 밝은 톤으로 대화하는 AI 생성 아이돌 콘셉트 아바타",
+        "demo-seoyeon", "default-sera-avatar.png", "세라 · Idol Demo",
+        "따뜻한 미소로 차분하게 공감하는 AI 생성 아이돌 콘셉트 아바타",
     ),
     (
         "demo-doyun", "default-korean-idol-man-avatar.png", "도윤 · Idol Demo",
@@ -85,7 +85,7 @@ class Store:
         self._ensure_demo_avatar()
 
     def _ensure_demo_avatar(self) -> None:
-        """Seed the one AI-generated, Ditto-ready avatar shown on the dashboard."""
+        """Seed bundled portraits without changing user uploads or session IDs."""
         now = _now()
         upload_dir = self.database_path.parent / "uploads"
         upload_dir.mkdir(parents=True, exist_ok=True)
@@ -105,6 +105,17 @@ class Store:
                         "remote", quality.model_dump_json(),
                     ),
                 )
+                if avatar_id == "demo-seoyeon":
+                    # Also make the frozen study portrait available on a clean install.
+                    archive = upload_dir / "default-korean-idol-woman-avatar.png"
+                    if not archive.exists():
+                        shutil.copyfile(bundled_asset.with_name(archive.name), archive)
+                    connection.execute(
+                        """UPDATE avatars SET name=?, persona=?, source_path=?, quality_json=?,
+                           cache_ref=CASE WHEN source_path=? THEN cache_ref ELSE NULL END
+                           WHERE id=?""",
+                        (name, persona, str(source_path), quality.model_dump_json(), str(source_path), avatar_id),
+                    )
             # Migrate the existing bundled Doyun as well as fresh installations.
             connection.execute("UPDATE avatars SET voice = 'echo' WHERE id = 'demo-doyun'")
 
@@ -217,13 +228,14 @@ class Store:
 
     def _avatar(self, row: sqlite3.Row) -> AvatarOut:
         quality = ImageQuality.model_validate(json.loads(row["quality_json"])) if row["quality_json"] else None
+        revision = "?v=sera-1" if row["id"] == "demo-seoyeon" else ""
         return AvatarOut(
             id=row["id"],
             name=row["name"],
             persona=row["persona"],
             voice=row["voice"],
             status=row["status"],
-            source_url=f"/api/assets/{row['id']}" if row["source_path"] else None,
+            source_url=f"/api/assets/{row['id']}{revision}" if row["source_path"] else None,
             created_at=row["created_at"],
             engine=row["engine"],
             quality=quality,

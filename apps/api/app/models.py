@@ -59,6 +59,8 @@ class TurnIn(BaseModel):
     client_turn_id: str | None = Field(default=None, min_length=1, max_length=128)
     motion_plan: "MotionPlan | None" = None
     gaze_override: "GazeIntent | None" = None
+    # Age when submitted, measured on the client from the first painted cue.
+    listening_nod_age_ms: int | None = Field(default=None, ge=0, le=2200)
     # A manual display-affect selection for visual evaluation. When present,
     # the conversation provider must not spend a Realtime tool call.
     affect_override: "AffectIntent | None" = None

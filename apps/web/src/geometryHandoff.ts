@@ -71,7 +71,7 @@ export function matchGeometry(a:Float32Array,b:Float32Array,avatarId?:string):Fl
   let peak=0
   for(let j=1;j<GRID_H-1;j++) for(let i=1;i<GRID_W-1;i++) {
     const k=j*GRID_W+i
-    // Source-normalized bounds of Seoyeon's fixed portrait. The face occupies
+    // Source-normalized bounds of Sera's fixed portrait. The face occupies
     // x=.35–.65, y=.28–.53; measured collar and shoulder seams begin at y=.70.
     // Anchor a complete grid row above them so bilinear flow stays zero even
     // between vertices. Preserve the native full-field matcher for other crops.
@@ -223,7 +223,7 @@ export class GeometryHandoff {
   private readonly avatarId?:string
   constructor(avatarId?:string){
     this.avatarId=avatarId
-    this.stats.motion_region=avatarId==='demo-seoyeon'?'seoyeon_head':'portrait'
+    this.stats.motion_region=avatarId==='demo-seoyeon'?'sera_head':'portrait'
   }
   private sampleCanvas:HTMLCanvasElement|null=null
   private previous:Float32Array|null=null

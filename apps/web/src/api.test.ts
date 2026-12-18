@@ -21,6 +21,13 @@ describe('api.sendTurn', () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).expression_render_mode).toBe(mode)
   })
 
+  it('sends only the elapsed time of a recent listening nod', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => response })
+    vi.stubGlobal('fetch', fetchMock)
+    await api.sendTurn('s', '질문', undefined, 't', 'speech_safe', undefined, undefined, false, 350)
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).listening_nod_age_ms).toBe(350)
+  })
+
   it('surfaces feedback save errors instead of silently accepting them', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => ({detail: 'Debug disabled'}) }))
     await expect(api.expressionFeedback({session_id: 's', turn_id: 't', issue: 'mouth_blur', severity: 2, note: 'test'})).rejects.toThrow('Debug disabled')

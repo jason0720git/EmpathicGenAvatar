@@ -38,3 +38,12 @@ it('reports a busy head without queuing stale cues or alternating SERA continuer
   }
   expect(events).toEqual([['continuer','head_busy'],['continuer','allow']])
 })
+
+it('preserves a painted nod across turn reset and expires it at the SERA interval',()=>{
+  const p=new ListeningPolicy()
+  p.markNod(5)
+  p.reset()
+  expect(p.recentNodMs(5.6)).toBe(600)
+  for(let t=5.2;t<7.2;t+=.04)expect(p.observe(t,.04)).toBeNull()
+  expect(p.recentNodMs(7.2)).toBeUndefined()
+})

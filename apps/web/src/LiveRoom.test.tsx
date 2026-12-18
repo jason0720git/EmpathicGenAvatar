@@ -118,7 +118,7 @@ it('never paints a late older speech frame after a newer PTS', async () => {
   expect(draw).not.toHaveBeenCalled()
 })
 
-it('keeps idle live and starts the tail from early timing before the binary end packet', async () => {
+it.each([false,true])('blends a live idle that becomes ready after submission (%s) and uses the actual tail', async (cold) => {
   // Dispose RAF owners before replacing the timer implementation for this test.
   await act(async()=>root.render(null))
   vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({canvas:{width:512,height:512},drawImage:draw,save:vi.fn(),restore:vi.fn(),translate:vi.fn(),globalAlpha:1} as unknown as CanvasRenderingContext2D)
@@ -126,10 +126,11 @@ it('keeps idle live and starts the tail from early timing before the binary end 
   vi.stubGlobal('cancelAnimationFrame',(id:number)=>window.clearTimeout(id))
   vi.stubGlobal('fetch',vi.fn(()=>Promise.resolve({ok:true,body:new ReadableStream<Uint8Array>({start(c){c.enqueue(new TextEncoder().encode('--frame\r\nContent-Length: 1\r\n\r\nx\r\n'))}})})))
   await act(async()=>root.render(<LiveRoom key="entry-test" avatar={{id:'a',name:'Test',persona:'test',voice:'test',status:'ready',created_at:'',engine:'remote'}} method="ditto_realtime_trt10" sessionInstruction="test" apiOnline onExit={()=>{}}/>))
+  if (cold) await send()
   await act(async()=>vi.advanceTimersByTimeAsync(50))
   const idle=host.querySelector<HTMLCanvasElement>('.idle-avatar-video')!
   expect(idle.dataset.parked).toBe('false')
-  await send()
+  if (!cold) await send()
   await act(async()=>{socket.onopen?.();packet(2,0);packet(1,1000);packet(2,1000)})
   clock=.21
   await act(async()=>vi.advanceTimersByTimeAsync(250))
@@ -162,7 +163,7 @@ it('keeps idle live and starts the tail from early timing before the binary end 
 it('defaults the simplified homepage to WAV + TRT10 and skips caption/API conversation work', async () => {
   vi.mocked(api.avatars).mockResolvedValue([
     {id:'demo-doyun',name:'Doyun',persona:'test',voice:'echo',status:'ready',created_at:'',engine:'remote'},
-    {id:'demo-seoyeon',name:'Seoyeon',persona:'test',voice:'marin',status:'ready',created_at:'',engine:'remote'},
+    {id:'demo-seoyeon',name:'세라 · Idol Demo',persona:'test',voice:'marin',status:'ready',created_at:'',engine:'remote'},
   ])
   await act(async()=>root.render(<App/>))
   expect(api.createSession).toHaveBeenLastCalledWith('demo-seoyeon','ditto_realtime_trt10',undefined,'wav_test')
@@ -174,23 +175,23 @@ it('defaults the simplified homepage to WAV + TRT10 and skips caption/API conver
   expect([...host.querySelectorAll('button')].some(button=>button.textContent==='Auto · 얼굴 표정 테스트')).toBe(true)
   vi.mocked(api.turnCaption).mockClear()
   await act(async()=>host.querySelector<HTMLButtonElement>('.wav-test-panel .primary-button')!.click())
-  expect(api.sendTurn).toHaveBeenLastCalledWith('s','고정 WAV 표정 테스트',{emotion:'neutral',intensity:1},expect.any(String),'speech_safe',{use_observation:false,observation_window_ms:3000,observation_speaking:false,observation_end_age_ms:0},undefined,false)
+  expect(api.sendTurn).toHaveBeenLastCalledWith('s','고정 WAV 표정 테스트',{emotion:'neutral',intensity:1},expect.any(String),'speech_safe',{use_observation:false,observation_window_ms:3000,observation_speaking:false,observation_end_age_ms:0},undefined,false,undefined)
   expect(api.turnCaption).not.toHaveBeenCalled()
   await act(async()=>{ socket.onopen?.(); packet(3,0) })
   clock=2
   await act(async()=>vi.advanceTimersByTimeAsync(250))
   await act(async()=>[...host.querySelectorAll<HTMLButtonElement>('button')].find(button=>button.textContent==='Auto · 얼굴 표정 테스트')!.click())
   await act(async()=>host.querySelector<HTMLButtonElement>('.wav-test-panel .primary-button')!.click())
-  expect(api.sendTurn).toHaveBeenLastCalledWith('s','고정 WAV 표정 테스트',undefined,expect.any(String),'speech_safe',expect.any(Object),undefined,false)
+  expect(api.sendTurn).toHaveBeenLastCalledWith('s','고정 WAV 표정 테스트',undefined,expect.any(String),'speech_safe',expect.any(Object),undefined,false,undefined)
   await act(async()=>[...host.querySelectorAll<HTMLButtonElement>('.test-modes button')].find(button=>button.textContent==='Realtime 대화')!.click())
-  expect(api.createSession).toHaveBeenLastCalledWith('demo-seoyeon','ditto_realtime_trt10',expect.any(String),'realtime')
+  expect(api.createSession).toHaveBeenLastCalledWith('demo-seoyeon','ditto_realtime_trt10',expect.stringContaining('세라입니다'),'realtime')
   expect(host.querySelector('.composer')).not.toBeNull()
 })
 
 
 it('keeps calibrated idle and speech on the same explicit control branch', async()=>{
   vi.mocked(api.avatars).mockResolvedValue([
-    {id:'demo-seoyeon',name:'Seoyeon',persona:'test',voice:'marin',status:'ready',created_at:'',engine:'remote'},
+    {id:'demo-seoyeon',name:'세라 · Idol Demo',persona:'test',voice:'marin',status:'ready',created_at:'',engine:'remote'},
   ])
   await act(async()=>root.render(<App/>))
   const select=host.querySelector<HTMLSelectElement>('[aria-label="동작 제어 방식"]')!
@@ -210,13 +211,17 @@ it('selects listening playback and sends gaze separately from affect', async () 
   await act(async()=>{ select.value='avert_return';select.dispatchEvent(new Event('change',{bubbles:true})) })
   await send()
   expect(api.sendTurn).toHaveBeenLastCalledWith('s','테스트',undefined,expect.any(String),'speech_safe',expect.any(Object),
-    {mode:'pupil',pattern:'avert_return',x:.65,y:-.15},false)
+    {mode:'pupil',pattern:'avert_return',x:.65,y:-.15},false,undefined)
   expect(host.querySelector('.idle-avatar-video')!.getAttribute('data-source')).toContain('/idle/2/')
 })
 
 
-it('uses microphone speech cues while listening and clears them when capture stops', async()=>{
-  class Recognition {lang='';continuous=true;interimResults=true;onend?:()=>void;start(){} stop(){this.onend?.()} }
+it.each([false,true])('finishes microphone gestures during submission only when a transcript exists (%s)', async(hasText)=>{
+  class Recognition {
+    lang='';continuous=true;interimResults=true;onend?:()=>void;onresult?:(event:unknown)=>void
+    start(){if(hasText) this.onresult?.({results:[{0:{transcript:'안녕'},isFinal:true}]})}
+    stop(){this.onend?.()}
+  }
   vi.stubGlobal('SpeechRecognition',Recognition)
   const stopTrack=vi.fn()
   vi.stubGlobal('navigator',{mediaDevices:{getUserMedia:vi.fn().mockResolvedValue({getTracks:()=>[{stop:stopTrack}]})}})
@@ -227,12 +232,21 @@ it('uses microphone speech cues while listening and clears them when capture sto
   vi.stubGlobal('AudioContext',MicAudio)
   vi.stubGlobal('fetch',vi.fn().mockImplementation(()=>Promise.resolve({ok:true,body:new ReadableStream()})))
   await act(async()=>root.render(<LiveRoom key="microphone" avatar={{id:'a',name:'Test',persona:'test',voice:'test',status:'ready',created_at:'',engine:'remote'}} method="ditto_realtime_trt10" sessionInstruction="test" apiOnline onExit={()=>{}}/>))
+  const source = () => host.querySelector('.idle-avatar-video')!.getAttribute('data-source')
+  const before = source()
   await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="음성 입력 시작"]')!.click())
+  expect(source()).toBe(before)
   await act(async()=>vi.advanceTimersByTimeAsync(1900))
   expect(host.querySelector('.idle-avatar-video')!.getAttribute('data-source')).toContain('/idle/5/')
   await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="음성 입력 종료 및 전송"]')!.click())
   expect(stopTrack).toHaveBeenCalled()
-  expect(host.querySelector('.idle-avatar-video')!.getAttribute('data-source')).not.toContain('/idle/5/')
+  if (hasText) {
+    expect(api.sendTurn).toHaveBeenCalledOnce()
+    expect(source()).toContain('/idle/5/')
+  } else {
+    expect(api.sendTurn).not.toHaveBeenCalled()
+    expect(source()).toBe(before)
+  }
 })
 
 it('ignores delayed recognition callbacks from the previous microphone session', async()=>{

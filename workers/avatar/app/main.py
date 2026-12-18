@@ -209,6 +209,13 @@ class BlinkAwareMotionStitch:
         self.boundary_timeline = None
         self.boundary_preroll = 0
         self.calibration = None
+        self._reset_turn()
+
+    def _reset_turn(self):
+        self.speech_energy = 0.
+        self.pose_timeline = None
+        self.pose_filter = {}
+        self.live_preroll = 0
         self.speech_timeline = None
         self.speech_stance = None
         self.speech_face = np.zeros((21, 3), np.float32)
@@ -219,26 +226,42 @@ class BlinkAwareMotionStitch:
         self.shape_expression = True
         self.last_speech_pupil = None
         self.live_controls = None
-        self.live_preroll = 0
         self.live_timeline = None
         self.protection_stats = {"frames": 0, "peak_removed_lip_delta": 0.0}
 
     def setup(self, *args, **kwargs):
         self.boundary_timeline = None
         self.calibration = None
-        self.speech_timeline = None
-        self.speech_stance = None
-        self.speech_face = np.zeros((21, 3), np.float32)
-        self.speech_gain = 0.0
-        self.speech_start_frame = None
-        self.speech_expression = "neutral"
-        self.speech_performance = None
-        self.shape_expression = True
-        self.last_speech_pupil = None
-        self.live_controls = None
-        self.live_timeline = None
-        self.protection_stats = {"frames": 0, "peak_removed_lip_delta": 0.0}
+        self._reset_turn()
         return self.inner.setup(*args, **kwargs)
+
+    def set_pose_timeline(self, timeline, preroll):
+        self.pose_timeline = timeline
+        self.pose_preroll = preroll
+
+    def _ease_pose(self, source, driver, kwargs):
+        # A two-stage causal filter follows slow changes without duplicating
+        # syllable beats. Filter only the driver's pose, before SERA gestures,
+        # calibration and manual controls. Never filter expression or PCM.
+        frame = self.inner.idx - self.pose_preroll
+        weight = self.pose_timeline.boundary_weight(frame)
+        for key in ("delta_yaw", "delta_pitch", "delta_roll"):
+            if key in kwargs:
+                kwargs[key] *= weight
+        reference = self.inner.d0 if self.inner.relative_d else source
+        if reference is None:
+            return driver
+        eased = driver.copy()
+        for key in ("yaw", "pitch", "roll", "t"):
+            if key not in driver or key not in reference:
+                continue
+            origin = reference[key]
+            first, second = self.pose_filter.get(key, (origin, origin))
+            first = first + .42 * (driver[key] - first)
+            second = second + .42 * (first - second)
+            self.pose_filter[key] = (first, second)
+            eased[key] = origin + (.56 * weight) * (second - origin)
+        return eased
 
     def set_boundary_timeline(self, timeline, preroll):
         self.boundary_timeline = timeline
@@ -274,11 +297,12 @@ class BlinkAwareMotionStitch:
             elapsed = max(0,frame-(self.speech_start_frame if self.speech_start_frame is not None else frame))*.04
             if self.speech_stance:
                 if rms is not None:
+                    # Integrate accents, avoiding a fresh grimace on every 40 ms sample.
+                    tau = .14 if energy > self.speech_energy else .22
+                    self.speech_energy += (energy-self.speech_energy)*(1-np.exp(-.04/tau))
                     self.speech_face = sera_face(self.speech_stance, self.speech_expression,
-                                                 self.speech_intensity, elapsed, energy,
+                                                 self.speech_intensity, elapsed, self.speech_energy,
                                                  self.calibration.face if self.calibration else face_delta)
-                else:
-                    self.speech_face *= self.speech_timeline.boundary_weight(frame)
                 # Report actual rendered control samples separately from the
                 # provisional preallocation (streaming duration is still unknown).
                 if rms is not None:
@@ -304,7 +328,9 @@ class BlinkAwareMotionStitch:
             # Modulate selected affect only; preserve independent pupil intent.
             affect_points = [i for i in range(21) if i not in PROTECTED_EYE_POINTS]
             if self.speech_stance:
-                adjusted[affect_points] = self.speech_face[affect_points]
+                # Scale the last spoken face once. Compounding this envelope
+                # across the tail used to drop the expression halfway through.
+                adjusted[affect_points] = self.speech_face[affect_points] * self.speech_timeline.boundary_weight(frame)
             elif self.speech_performance is not None:
                 adjusted = self.speech_performance.apply(adjusted, rms)
             elif self.shape_expression:
@@ -318,6 +344,8 @@ class BlinkAwareMotionStitch:
                 adjusted[[11, 15]] = self.last_speech_pupil if self.last_speech_pupil is not None else 0
             adjusted[[11, 15]] *= self.speech_timeline.boundary_weight(frame)
             kwargs["delta_exp"] = adjusted.reshape(1,63)
+        if self.pose_timeline is not None:
+            x_d_info = self._ease_pose(x_s_info, x_d_info, kwargs)
         if self.live_controls is not None:
             live_frame = self.inner.idx-self.live_preroll
             self.live_controls.wait_for_frame(live_frame*40)
@@ -450,7 +478,7 @@ DITTO_CHUNKSIZE = (3, 5, 2)
 DITTO_PREROLL_FRAMES = 13
 # Increment whenever the generated idle media semantics change, so existing
 # cached loops cannot mask a behavior fix in a browser session.
-IDLE_ASSET_VERSION = 16  # SERA tracks with local head masks and motion manifests.
+IDLE_ASSET_VERSION = 17  # Source-anchored quiet idles and staggered blink tracks.
 IDLE_FPS = 25
 IDLE_FRAME_COUNT = 400  # 16 seconds, not a slowed-down 8-second clip
 # Real talking turns reserve a small silent motion bridge at each edge. The
@@ -569,7 +597,12 @@ def build_ditto_ctrl_info(plan: MotionPlan, frame_count: int, fps: int = 25, fra
                 weight *= gaze_aversion_weight(elapsed / fps) if spoken / fps >= 3.64 else 0.0
             controls[frame]["delta_exp"] = controls[frame].get("delta_exp", 0) + gaze_delta * weight
     if profile or plan.temporal_policy == "sera":
-        for i, closure in enumerate(blink_track(frame_count)):
+        # On a padded turn the first blink is timed from actual speech,
+        # away from the initial receipt nod and the moving idle eyelids.
+        lead = min(frame_count, DITTO_TURN_LEAD_FRAMES) if hold_expression_end else 0
+        closures = np.zeros(frame_count, np.float32)
+        closures[lead:] = blink_track(frame_count-lead)
+        for i, closure in enumerate(closures):
             control = controls[i + frame_offset]
             control["closure"] = float(closure)
             if plan.gaze.mode == "pupil":
@@ -580,7 +613,8 @@ def build_ditto_ctrl_info(plan: MotionPlan, frame_count: int, fps: int = 25, fra
         return controls
 
     start_frame = frame_offset + round(plan.nod.start_ms / 1_000 * fps)
-    if plan.temporal_policy == "sera" and hold_expression_end:
+    if hold_expression_end and (plan.temporal_policy == "sera" or plan.expression_test):
+        # Even the manual Happy test's nod must not peak inside the idle handoff.
         start_frame += DITTO_TURN_LEAD_FRAMES
     duration_frames = max(2, round(plan.nod.duration_ms / 1_000 * fps))
     end_frame = start_frame + duration_frames
@@ -680,6 +714,23 @@ def live_target_controls(base: MotionPlan, patch: dict, profile: Calibration | N
     return target
 
 
+def idle_playlist(directory: Path, variant: int, paths: list[Path], alternate: Path) -> list[Path]:
+    """Alternate quiet loops only when their source and renderer match."""
+    if variant not in (0, 1):
+        return paths
+    try:
+        first, second = (json.loads((folder / "motion-policy.json").read_text(encoding="utf8"))
+                         for folder in (directory, alternate))
+        if first.get("variant") != variant or second.get("variant") != 1-variant:
+            return paths
+        if not first.get("source_sha256") or {**first, "variant": 1-variant} != second:
+            return paths
+    except (OSError, ValueError, AttributeError):
+        return paths
+    extra = [alternate / path.name for path in paths]
+    return paths + extra if all(path.is_file() for path in extra) else paths
+
+
 def idle_frame_count(variant: int) -> int:
     return {3: 60, 4: 75, 5: 60}.get(variant, IDLE_FRAME_COUNT)
 
@@ -730,22 +781,29 @@ def build_idle_ctrl_info(variant: int, frame_count: int, frame_offset: int = 0, 
                                "boundary_alpha":edge*edge*(3-2*edge)}
         return controls
     controls: dict[int, dict[str, float]] = {}
-    cycles = (1.0, 2.0, 1.0)[variant % 3]
     phase_offset = (0.0, 0.7, 1.4)[variant % 3]
     for frame in range(frame_count + frame_offset):
         visible_frame = max(0, frame - frame_offset)
-        progress = visible_frame / max(1, frame_count - 1)
-        phase = 2 * np.pi * cycles * progress
-        envelope = np.sin(np.pi * progress) ** 2
-        yaw = 0.8 * envelope * np.sin(phase + phase_offset)
-        pitch = 0.38 * envelope * np.sin(phase * 0.5 + phase_offset) + 0.16 * envelope * np.sin(phase * 2)
-        roll = 0.22 * envelope * np.sin(phase * 0.7 + phase_offset)
-        # Listening has brief acknowledgements, not a 16-second sustained bow.
         gaze_delta = None
-        if variant % 3 == 2:
-            seconds = visible_frame / IDLE_FPS
-            pitch += sum(stroke.pitch(seconds) for stroke in LISTENING_NODS[2])
-            gaze_delta = look(.55,-.15) * gaze_aversion_weight(seconds, start=5.0)
+        t = visible_frame / IDLE_FPS
+        if variant in (0, 1):
+            # Small postural shifts at independent tempos. boundary_alpha
+            # brings position and velocity to rest at both clip joins.
+            side = 1 if variant == 0 else -1
+            yaw = side * (.76*np.sin(.52*t + phase_offset) + .21*np.sin(1.14*t))
+            breath = np.sin(1.42*t + .38*np.sin(.65*t) + phase_offset)
+            pitch = .26*breath + .35*np.sin(.73*t - phase_offset)
+            roll = side * (.28*np.sin(.44*t - .7) + .09*breath)
+        else:
+            # Only the explicit listening preview carries scheduled cues.
+            progress = visible_frame / max(1, frame_count - 1)
+            phase = 2 * np.pi * progress
+            envelope = np.sin(np.pi * progress) ** 2
+            yaw = 0.8 * envelope * np.sin(phase + phase_offset)
+            pitch = 0.38 * envelope * np.sin(phase * 0.5 + phase_offset) + 0.16 * envelope * np.sin(phase * 2)
+            roll = 0.22 * envelope * np.sin(phase * 0.7 + phase_offset)
+            pitch += sum(stroke.pitch(t) for stroke in LISTENING_NODS[2])
+            gaze_delta = look(.55,-.15) * gaze_aversion_weight(t, start=5.0)
         controls[frame] = {
             "boundary_alpha": float((lambda t: t*t*t*(10+t*(-15+6*t)))(min(1.0, visible_frame / 40, (frame_count-1-visible_frame) / 40))),
             "delta_yaw": float(yaw),
@@ -759,12 +817,9 @@ def build_idle_ctrl_info(variant: int, frame_count: int, frame_offset: int = 0, 
 
 
 def idle_blink_open_frames(variant: int) -> list[int]:
-    """Return varied natural blink gaps for a sixteen-second idle loop.
+    """Fallback open-frame schedule for the vendor blink setup.
 
-    Ditto's upstream motion stitcher owns the eyelid expression sequence from
-    its calibrated ``delta_eye_arr``.  These values only control the number
-    of 25-fps open-eye frames between its 15-frame blink clips. Four blinks
-    per loop avoids the statue effect while keeping loop boundaries open.
+    The explicit per-frame SERA closure track takes precedence on playback.
     """
 
     patterns = (
@@ -1275,7 +1330,9 @@ class DittoLiveRuntime:
         sink = IdleJpegFrameSink(output, expected_frames=frame_count, skip_initial_frames=DITTO_PREROLL_FRAMES)
         ctrl_info = build_idle_ctrl_info(variant, frame_count, frame_offset=DITTO_PREROLL_FRAMES, profile=profile)
         blink_open_frames = idle_blink_open_frames(variant)
-        idle_blinks = blink_track(frame_count, speaking=False, rng=np.random.default_rng(672+variant))
+        anchored = avatar_id in self.head_masks
+        idle_blinks = blink_track(frame_count, speaking=False, rng=np.random.default_rng(672+variant),
+                                  quiet=anchored and variant in (0, 1))
         for i, closure in enumerate(idle_blinks):
             control = ctrl_info[i+DITTO_PREROLL_FRAMES]
             control['closure'] = float(closure)
@@ -1298,9 +1355,9 @@ class DittoLiveRuntime:
             sdk.setup(
                 "", "", frame_sink=sink, source_info=self._source_for_render(avatar_id), online_mode=True,
                 sampling_timesteps=self.config.sampling_timesteps, drive_eye=True,
-                # Source-anchor only authored nod clips. The stitcher applies
-                # native blinks and explicit offsets after source/driver mixing.
-                use_d_keys=() if avatar_id in self.head_masks and variant in LISTENING_NODS else None,
+                # The synthetic breath is a clock, not an acoustic performance.
+                # Preserve Sera's rest mouth. Offsets and blinks follow mixing.
+                use_d_keys=() if anchored else None,
                 delta_eye_open_n=blink_open_frames,
                 emo=build_ditto_emotion_condition(MotionPlan(expression="neutral", intensity=0), frame_count + DITTO_PREROLL_FRAMES), ctrl_info=ctrl_info,
             )
@@ -1325,7 +1382,7 @@ class DittoLiveRuntime:
                     "variant": variant,
                     "frames": sink.frame_count,
                     "blink_open_frames": blink_open_frames,
-                    "blink_count": len(blink_open_frames),
+                    "blink_count": int(np.count_nonzero(idle_blinks == 1)),
                     "elapsed_ms": round((time.monotonic() - started) * 1000, 1),
                 },
                 ensure_ascii=False,
@@ -2010,6 +2067,7 @@ class DittoRealtimeRuntime(DittoLiveRuntime):
             key=lambda value: float(np.linalg.norm(value)),
             default=np.zeros((1, 63), dtype=np.float32),
         ).reshape(21, 3)
+        ease_pose = body.avatar_id in self.head_masks or motion_plan.temporal_policy == "sera"
         dynamic_face = motion_plan.temporal_policy == "sera" and motion_plan.stance is not None and motion_plan.expression_render_mode == "speech_safe"
         affect_diagnostic = {
             "event": "ditto.affect_applied",
@@ -2027,6 +2085,7 @@ class DittoRealtimeRuntime(DittoLiveRuntime):
             "target_frames": target_frames,
             "boundary_policy": "direct_live_handoff_v12",
             "native_driving_keys": "ditto_default",
+            "pose_filter": "two_stage_042_gain_056" if ease_pose else "off",
             "rest_mouth": {"profile": REST_MOUTH_PROFILE, "gain": REST_MOUTH_GAIN,
                            "stage": "post_speech_protection_and_boundary", "idle_asset_version": IDLE_ASSET_VERSION},
             "boundary_lead_frames": DITTO_TURN_LEAD_FRAMES,
@@ -2090,6 +2149,8 @@ class DittoRealtimeRuntime(DittoLiveRuntime):
         setup_nd_started_at = time.monotonic()
         sdk.setup_Nd(target_frames, ctrl_info=ctrl_info)
         sdk.motion_stitch.calibration = turn.calibration
+        if ease_pose:
+            sdk.motion_stitch.set_pose_timeline(timeline, preroll_frames)
         if turn.controls:
             sdk.motion_stitch.set_live_controls(turn.controls, preroll_frames, timeline)
         if motion_plan.temporal_policy in {"sobia", "sera"}:
@@ -2422,13 +2483,19 @@ def create_app() -> FastAPI:
         if not all(path.is_file() for path in paths):
             raise HTTPException(status_code=404, detail="idle loop not prepared")
 
+        if variant in (0, 1):
+            alternate = idle_runtime.idle_path(avatar_id, 1-variant, cog)
+            paths = await asyncio.to_thread(idle_playlist, directory, variant, paths, alternate)
+
         async def loop_frames():
             # The live stream and idle stream now use identical OpenCV JPEG
             # encoding. This avoids the H.264 YUV/RGB tone shift at hand-off.
-            frames = await asyncio.to_thread(lambda: [path.read_bytes() for path in paths])
+            # Stream one JPEG at a time. A pair of full-resolution loops can
+            # otherwise retain hundreds of megabytes per connected browser.
             deadline = time.monotonic()
             while True:
-                for frame in frames:
+                for path in paths:
+                    frame = await asyncio.to_thread(path.read_bytes)
                     yield (
                         b"--frame\r\nContent-Type: image/jpeg\r\n"
                         + f"Content-Length: {len(frame)}\r\n\r\n".encode()

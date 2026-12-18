@@ -29,6 +29,18 @@ def test_current_turn_evidence_is_an_entire_unquoted_unit():
     assert grounded("“기뻐요!” 기뻐요! 기뻐요!", 3)
 
 
+def test_recent_listening_nod_gates_automatic_receipt_only_until_audio_onset():
+    plan = SeraAffect(emotion='happy', intensity=.8, move='acknowledge', stance='celebrate',
+                      positive_unit=1, confidence=.9, demonstration=False)
+    planner = BehaviorPlanner()
+    args = dict(affect=plan, requested=None, motion_override=False, listening_nod_age_ms=800)
+    busy = planner.resolve(**args, conversation_elapsed_ms=399).motion_plan
+    clear = planner.resolve(**args, conversation_elapsed_ms=400).motion_plan
+    assert busy.nod is None and clear.nod.amplitude_deg == 7
+    assert busy == clear.model_copy(update={'nod': None})
+    assert planner.resolve(affect=plan, requested=clear, motion_override=True, listening_nod_age_ms=0).motion_plan == clear
+
+
 def test_celebration_needs_grounding_on_both_renderers():
     ditto, gaussian = plans("합격해서 정말 기뻐요!")
     assert ditto.expression == gaussian.emotion == "happy"

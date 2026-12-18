@@ -4,6 +4,8 @@ One approved portrait photo can be prepared once and reused for live, AI-labelle
 
 ## SERA live tests on the configured Windows GPU workstation
 
+The default Ditto avatar is [Sera](docs/sera-portrait-motion.md). The linked notes cover her portrait, idle motion, listening cues and measured transitions. Earlier comparison videos retain Seoyeon's original portrait.
+
 - Run `./start-local.ps1 -Build` to rebuild the Ditto services and open [Ditto Realtime](http://localhost:4173/?mode=realtime) in Auto mode.
 - Open the [SERA control studio](http://localhost:4173/?mode=rig) to compare a fixed portrait with ten poses, edit eleven facial actions, try eye and head movements, and carry the settings into a WAV test. See [control examples, measured ranges and model review](docs/ditto-sera-rig-20261216.md).
 - Try the experimental [CogPortrait-style controls](http://localhost:4173/?mode=rig&rig=cog) to compare the same input before and after per-portrait calibration. See [paired Unity and Ditto measurements](docs/cogportrait-ditto-sera-20261218.md) for capture instructions, local video playback and limitations.

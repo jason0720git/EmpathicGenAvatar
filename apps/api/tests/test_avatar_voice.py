@@ -16,6 +16,29 @@ def test_doyun_voice_seed_and_existing_database_migration(tmp_path):
     assert store.get_avatar('demo-seoyeon').voice == 'Calm Korean'
 
 
+def test_bundled_sera_replaces_the_stored_seoyeon_without_changing_identity(tmp_path):
+    store = Store(tmp_path / 'test.db')
+    store.initialize()
+    key = 'demo-seoyeon'
+    created = store.get_avatar(key).created_at
+    archived = tmp_path / 'uploads' / 'default-korean-idol-woman-avatar.png'
+    original = archived.read_bytes()
+    with store._connect() as connection:
+        connection.execute("UPDATE avatars SET name='서연', source_path=?, cache_ref='old' WHERE id=?",
+                           (str(archived), key))
+    store.initialize()
+    sera = store.get_avatar(key)
+    assert sera.name.startswith('세라') and sera.created_at == created
+    assert sera.source_url.startswith(f'/api/assets/{key}?v=')
+    assert store.get_source_path(key).read_bytes() != original == archived.read_bytes()
+    with store._connect() as connection:
+        assert connection.execute('SELECT cache_ref FROM avatars WHERE id=?', (key,)).fetchone()[0] is None
+        connection.execute("UPDATE avatars SET cache_ref='new' WHERE id=?", (key,))
+    store.initialize()
+    with store._connect() as connection:
+        assert connection.execute('SELECT cache_ref FROM avatars WHERE id=?', (key,)).fetchone()[0] == 'new'
+
+
 def test_realtime_uses_selected_voice_and_preserves_existing_session(monkeypatch, tmp_path):
     class Socket:
         def __init__(self):

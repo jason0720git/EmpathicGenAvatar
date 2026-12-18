@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from app.listening_motion import LISTENING_NODS, idle_variant_policy, registered_head_mask
+from app.listening_motion import idle_variant_policy, registered_head_mask
 from app.main import DittoLiveRuntime, IDLE_FPS, build_idle_ctrl_info, idle_frame_count
 
 
@@ -40,7 +40,7 @@ def test_registered_mask_preserves_face_tapers_upper_neck_and_anchors_shoulders(
     assert np.all(np.diff(mask, axis=0) <= 0) and np.all(native == .9)
 
 
-def test_nod_driver_is_source_anchored_but_regular_idles_keep_native_motion(monkeypatch, tmp_path):
+def test_sera_idle_and_cues_use_source_pose_while_other_portraits_keep_native_motion(monkeypatch, tmp_path):
     import app.main as main
     setup_args = []
     fake_sdk = SimpleNamespace(setup=lambda *a, **kw: setup_args.append(kw),
@@ -55,9 +55,46 @@ def test_nod_driver_is_source_anchored_but_regular_idles_keep_native_motion(monk
     monkeypatch.setattr(main, "IdleJpegFrameSink", lambda *a, **kw: SimpleNamespace(frame_count=0, close=lambda: None))
     for variant in range(6):
         runtime._generate_idle_blocking("demo-seoyeon", variant, tmp_path)
-        assert setup_args[-1]["use_d_keys"] == (() if variant in LISTENING_NODS else None)
+        assert setup_args[-1]["use_d_keys"] == ()
         assert setup_args[-1]["drive_eye"]
         assert runtime.putback.mask_ori_float is runtime.head_masks["demo-seoyeon"]
     runtime._generate_idle_blocking("other", 3, tmp_path)
     assert setup_args[-1]["use_d_keys"] is None
     assert runtime.putback.mask_ori_float is runtime.native_putback_mask
+
+
+def test_quiet_loops_drift_slowly_join_at_rest_and_avoid_double_blinks():
+    from app.sera_rig import blink_track
+    for variant in (0, 1):
+        track = build_idle_ctrl_info(variant, 400)
+        pose = np.array([[c[k]*c['boundary_alpha'] for k in ('delta_pitch','delta_yaw','delta_roll')]
+                         for c in track.values()])
+        assert np.max(np.abs(pose)) < 1
+        assert np.max(np.abs(np.diff(pose,axis=0))) < .07
+        assert np.max(np.abs(pose[[0,-1]])) == 0
+        assert np.ptp(pose[:,1]) > 1
+        blinks = blink_track(400, False, np.random.default_rng(672+variant), quiet=True)
+        peaks = np.where(blinks==1)[0]
+        assert 3 <= len(peaks) <= 5
+        assert np.min(np.diff(peaks)) >= 66 and not np.any(blinks[-32:])
+
+
+def test_alternate_loop_requires_complete_matching_manifest_and_never_includes_cues(tmp_path):
+    import json
+    from app.main import idle_playlist
+    first, second = tmp_path/'a', tmp_path/'b'
+    first.mkdir()
+    second.mkdir()
+    paths = [first/'0000.jpg']
+    paths[0].touch()
+    def write(directory, variant, sha):
+        (directory/'motion-policy.json').write_text(json.dumps({'variant':variant,'source_sha256':sha}))
+    write(first,0,'a')
+    write(second,1,'a')
+    assert idle_playlist(first,0,paths,second)==paths
+    extra = second/'0000.jpg'
+    extra.touch()
+    assert idle_playlist(first,0,paths,second)==paths+[extra]
+    assert idle_playlist(first,3,paths,second)==paths
+    write(second,1,'old')
+    assert idle_playlist(first,0,paths,second)==paths

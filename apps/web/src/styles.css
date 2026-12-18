@@ -109,8 +109,6 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .video-canvas .portrait.large .portrait-illustration,
 .video-canvas .portrait.large img { border-radius: 0; }
 .video-canvas .portrait.large img { object-fit: contain; object-position: center; box-shadow: none; }
-.video-canvas .portrait.large.idle img { animation: idle-presence 6.5s ease-in-out infinite; }
-@keyframes idle-presence { 0%, 100% { transform: scale(1.002) translateY(0); } 50% { transform: scale(1.008) translateY(-2px); } }
 .idle-avatar-video {
   position: absolute;
   inset: 0;

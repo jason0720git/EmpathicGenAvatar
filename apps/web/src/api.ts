@@ -59,12 +59,13 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ avatar_id: avatarId, renderer_method: rendererMethod, session_instruction: sessionInstruction, mode }),
     }),
-  sendTurn: (sessionId: string, text: string, affectOverride?: AffectIntent, clientTurnId?: string, expressionRenderMode?: 'off' | 'native' | 'legacy' | 'speech_safe', observation?: {use_observation:boolean;observation_window_ms:number;observation_speaking:boolean;observation_end_age_ms:number}, gazeOverride?: MotionPlan["gaze"], cog=false) => {
+  sendTurn: (sessionId: string, text: string, affectOverride?: AffectIntent, clientTurnId?: string, expressionRenderMode?: 'off' | 'native' | 'legacy' | 'speech_safe', observation?: {use_observation:boolean;observation_window_ms:number;observation_speaking:boolean;observation_end_age_ms:number}, gazeOverride?: MotionPlan["gaze"], cog=false, recentNodMs?: number) => {
     // Auto intentionally omits affect_override, so only that path invokes
     // the Realtime affect tool. Manual evaluation sends two bounded fields.
     const body = {
       text,
       ...observation,
+      ...(recentNodMs !== undefined ? {listening_nod_age_ms: recentNodMs} : {}),
       ...(cog ? {cog: true} : {}),
       ...(gazeOverride ? {gaze_override: gazeOverride} : {}),
       client_turn_id: clientTurnId,

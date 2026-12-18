@@ -1,4 +1,4 @@
-"""Source-relative listening strokes and Seoyeon's registered portrait matte."""
+"""Source-relative listening strokes and Sera's registered portrait matte."""
 from dataclasses import asdict, dataclass
 
 import cv2
@@ -57,7 +57,7 @@ def registered_head_mask(native_mask: np.ndarray, image: np.ndarray,
     face_height = chin_y - brow_y
     face_width = cheek_right - cheek_left
     if not (.12 < face_height < .95 and .12 < face_width < .95):
-        raise ValueError("Unexpected face mesh geometry for Seoyeon's head mask")
+        raise ValueError("Unexpected face mesh geometry for Sera's head mask")
     y, x = np.ogrid[:height, :width]
     center_x = (cheek_left + cheek_right) / 2
     # Below the central jaw there is a little free neck. At the sides the

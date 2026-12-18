@@ -57,7 +57,9 @@ class BehaviorPlanner:
                 "disgust": (-2.0, 0.8, 0.0, 0.0),
                 "fear": (0.0, -1.8, 0.0, 0.0),
                 "contempt": (2.0, -0.6, 0.0, 0.0),
-                "happy": (1.5, -2.9, 0.35, 0.45),
+                # Head-cue gaze already adds .9 degrees of lift to this
+                # manual pose. Leave room for the separate Happy stroke.
+                "happy": (1.5, -1.2, 0.35, 0.45),
                 "sad": (-1.2, 3.8, -0.25, -0.8),
                 "surprise": (0.4, -4.5, 0.1, 0.75),
             }
@@ -112,11 +114,20 @@ class BehaviorPlanner:
                                 motion_plan=MotionPlan(expression="neutral", intensity=0),
                                 source="backend_neutral_fallback")
 
-    def resolve(self, *, affect: AffectIntent | None, requested: MotionPlan | None, motion_override: bool) -> BehaviorDecision:
+    def resolve(self, *, affect: AffectIntent | None, requested: MotionPlan | None, motion_override: bool,
+                listening_nod_age_ms: int | None = None, conversation_elapsed_ms: int = 0) -> BehaviorDecision:
         """Keep an explicit operator override without reviving text policy."""
 
         automatic = self.from_affect(affect) if affect is not None else self.fallback()
         if not motion_override:
+            plan = automatic.motion_plan
+            # SERA reserves a 2.2 s interval across listening and spoken nods.
+            # Ditto's receipt starts after the 25-frame silent lead. Skip a
+            # conflicting receipt instead of shifting it into a later phrase.
+            if (plan.temporal_policy == "sera" and plan.nod and listening_nod_age_ms is not None
+                    and listening_nod_age_ms + conversation_elapsed_ms + 1000 + plan.nod.start_ms < 2200):
+                return BehaviorDecision(automatic.affect, plan.model_copy(update={"nod": None}),
+                                        source="realtime_tool_nod_cooldown")
             return automatic
         assert requested is not None  # validated by TurnIn
         return BehaviorDecision(

@@ -511,6 +511,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             affect=conversation_response.affect,
             requested=body.motion_plan,
             motion_override=body.motion_override,
+            listening_nod_age_ms=body.listening_nod_age_ms,
+            conversation_elapsed_ms=conversation_elapsed_ms,
         )
         if session.mode == 'wav_test' and body.affect_override is None:
             decision = behavior_planner.from_affect(wav_affect, source='wav_face_diagnostic', expression_test=True)
@@ -633,6 +635,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         "text": text,
                         "motion_plan": payload.get("motion_plan"),
                         "motion_override": payload.get("motion_override", False),
+                        "listening_nod_age_ms": payload.get("listening_nod_age_ms"),
                         "affect_override": payload.get("affect_override"),
                         "gaze_override": payload.get("gaze_override"),
                         "cog": payload.get("cog", False),
@@ -663,6 +666,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     affect=answer.affect,
                     requested=turn_body.motion_plan,
                     motion_override=turn_body.motion_override,
+                    listening_nod_age_ms=turn_body.listening_nod_age_ms,
+                    conversation_elapsed_ms=conversation_elapsed_ms,
                 )
                 decision = replace(decision, motion_plan=decision.motion_plan.model_copy(update={"expression_render_mode": turn_body.expression_render_mode, "cog": turn_body.cog}))
                 if turn_body.gaze_override is not None:

@@ -134,7 +134,7 @@ export function IdleCanvas({ source, avatarId, canvasRef, className, label, onRe
       // Retain a painted frame on transient failure instead of flashing the
       // source portrait. The next preparation revision reconnects the stream.
       if (!controller.signal.aborted) {
-        if(!ready) onReady(false)
+        if(!ready && !canvasRef.current?.dataset.painted) onReady(false)
         finish('failed')
       }
     })

@@ -24,7 +24,7 @@ it('limits the flow derivative to avoid mesh folding',()=>{
     expect((Math.abs(f[k+2]-f[k])+Math.abs(f[k+GRID_W*2]-f[k]))/8).toBeLessThan(.601)
   }
 })
-it('keeps Seoyeon’s face registered without moving the neckline, shoulder seams or side background',()=>{
+it('keeps Sera’s face registered without moving the neckline, shoulder seams or side background',()=>{
   const a=new Float32Array(W*H),b=new Float32Array(W*H)
   for(let y=0;y<H;y++)for(let x=0;x<W;x++)
     a[y*W+x]=110+40*Math.sin(x*.4)+30*Math.sin(y*.53)+20*Math.sin(x*.31+y*.2)

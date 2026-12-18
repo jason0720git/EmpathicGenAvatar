@@ -114,3 +114,59 @@ def test_explicit_preset_in_auto_turn_has_full_speech_safe_gain():
     auto=live_target_controls(MotionPlan(temporal_policy='sera',stance='plain'),patch)
     manual=live_target_controls(MotionPlan(expression_test=True),patch)
     np.testing.assert_allclose(auto['face'],manual['face'])
+
+
+def test_speech_accents_and_release_use_the_last_spoken_face_as_absolute_anchor():
+    model = Stitch()
+    wrapper = BlinkAwareMotionStitch(model)
+    timeline = RealtimePcmTimeline(lead_frames=0, tail_frames=25)
+    samples = np.full(640*32, 24000, np.int16)
+    samples[-640:] = 0
+    timeline.append(samples)
+    timeline.finish()
+    wrapper.set_speech_timeline(timeline, 0, 'happy', 'celebrate', .8)
+    controls = build_ditto_ctrl_info(MotionPlan(temporal_policy='sera', stance='celebrate'), 57)
+    faces = [wrapper({}, {}, **controls[i])[1] for i in range(57)]
+    # A single quiet sample should not cause a full scale smile rebound.
+    assert abs(faces[31][0,14,1] - faces[30][0,14,1]) < .001
+    assert faces[31][0,1,1] != 0
+    for i in (32, 38, 44, 50, 56):
+        assert faces[i][0,1,1] == pytest.approx(faces[31][0,1,1] * timeline.boundary_weight(i), abs=1e-7)
+
+
+def test_causal_pose_filter_keeps_explicit_nod_and_speech_articulation_intact():
+    inner = Stitch()
+    inner.d0 = {'pitch':np.zeros((1,66), np.float32), 't':np.zeros((1,3), np.float32)}
+    adapter = BlinkAwareMotionStitch(inner)
+    timeline = RealtimePcmTimeline(lead_frames=0)
+    timeline.append(np.ones(640*40, np.int16))
+    adapter.set_pose_timeline(timeline, 0)
+    poses = []
+    for i in range(40):
+        x = (-1.)**i
+        driver = {k:np.full_like(v,x) for k,v in inner.d0.items()}
+        driver['exp'] = np.full((1,63),x,np.float32)
+        kwargs = {'delta_pitch':7.}
+        result = adapter._ease_pose({}, driver, kwargs)
+        assert kwargs['delta_pitch'] == 7.
+        assert result['exp'] is driver['exp']
+        assert result['pitch'].dtype == np.float32 and result['pitch'].shape == (1,66)
+        assert np.all(driver['pitch'] == x)
+        poses.append(result['pitch'][0,0])
+        inner.idx += 1
+    assert max(np.abs(poses)) < .11
+    adapter._reset_turn()
+    assert adapter.pose_timeline is None and not adapter.pose_filter
+
+
+def test_manual_happy_nod_and_speaking_blinks_do_not_start_in_the_silent_handoff():
+    from app.main import NodIntent
+    plan = MotionPlan(expression='happy', expression_test=True,
+                      nod=NodIntent(start_ms=420,duration_ms=560))
+    frames = build_ditto_ctrl_info(plan, 150, frame_offset=13, hold_expression_end=True)
+    assert all(c['delta_pitch'] == 0 for i,c in frames.items() if i < 13+25+10)
+    assert max(c['delta_pitch'] for c in frames.values()) > 4.5
+    plan = MotionPlan(temporal_policy='sera', stance='celebrate')
+    frames = build_ditto_ctrl_info(plan, 150, frame_offset=13, hold_expression_end=True)
+    assert all(frames[i]['closure'] == 0 for i in range(13, 13+25+16))
+    assert any(c.get('closure') == 1 for c in frames.values())

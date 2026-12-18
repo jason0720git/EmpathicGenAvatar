@@ -130,7 +130,7 @@ def nod_pitch(age: float, degrees: float = 7, duration: float = .62) -> float:
     return float(degrees*np.sin(np.pi*(.5-.5*np.cos(np.pi*age/duration))))
 
 
-def blink_track(frames: int, speaking: bool = True, rng=None) -> np.ndarray:
+def blink_track(frames: int, speaking: bool = True, rng=None, *, quiet: bool = False) -> np.ndarray:
     """SERA BaseBlink. Sample intervals from reopening, with at most one doublet."""
     rng = rng or np.random.default_rng()
     track = np.zeros(frames, np.float32)
@@ -138,11 +138,13 @@ def blink_track(frames: int, speaking: bool = True, rng=None) -> np.ndarray:
     double = False
     while cursor < frames:
         gap = (.08, .16) if double else (.9, 1.6) if speaking else (1.4, 2.4)
+        if quiet:
+            gap = (2.65, 4.35)
         cursor += round(rng.uniform(*gap)*25)
         duration = int(rng.choice([4, 6]))
-        if cursor + duration >= frames:
+        if cursor + duration >= frames - (32 if quiet else 0):
             break
         track[cursor:cursor+duration+1] = [blink_weight(f, duration) for f in range(duration+1)]
         cursor += duration
-        double = not double and rng.random() < .25
+        double = not quiet and not double and rng.random() < .25
     return track

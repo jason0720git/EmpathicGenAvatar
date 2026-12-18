@@ -5,13 +5,13 @@ import {useEffect, useRef, useState} from 'react'
 const clips = [
   ['Nala-SERA-Ditto','Nala · 기본 동작과 복합 표정'],
   ['Nala-Combined','Nala · 추가 검증'],
-  ['Seoyeon-Combined','서연 · 추가 검증'],
+  ['Seoyeon-Combined','서연 · 이전 사진 검증'],
   ['Doyun-Combined','도윤 · 추가 검증'],
   ['Hana-Combined','하나 · 추가 검증'],
 ] as const
 const dialogue = [
   ['Nala-Policy','Nala · 동일 인물'],
-  ['Seoyeon-Policy','서연'],
+  ['Seoyeon-Policy','서연 · 이전 사진'],
   ['Doyun-Policy','도윤'],
   ['Hana-Policy','하나'],
 ] as const
