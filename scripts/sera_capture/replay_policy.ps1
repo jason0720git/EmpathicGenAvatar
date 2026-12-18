@@ -3,11 +3,13 @@
 param([Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Run,
       [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Capture='live2',
       [string]$Worker='empathic-avatar-avatar-worker-trt10-1',
-      [string]$Launcher="$HOME/.codex/skills/sera-research-cycle/scripts/gpu_run.ps1")
+      [string]$Launcher="$HOME/.codex/skills/sera-research-cycle/scripts/gpu_run.ps1",
+      [switch]$Study)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 Push-Location (Join-Path $PSScriptRoot '../..')
 $prior=$env:PYTHONPATH
+$activity=$null
 try {
     $env:PYTHONPATH='workers/avatar'
     $p="artifacts/$Run"
@@ -16,6 +18,13 @@ try {
     if (Test-Path -LiteralPath $p) {throw 'Use a new run directory'}
     if (!(Test-Path -LiteralPath $Launcher)) {throw 'Supply the shared GPU launcher'}
     if (Test-Path 'C:/ResearchOps/PAUSE') {throw 'ResearchHub paused'}
+    # Report only the duration of this run. A marker never certifies completion.
+    $hub='C:/ResearchOps/hub-v1'
+    if (Test-Path -LiteralPath $hub -PathType Container) {
+        $kind=if ($Study) {'study'} else {'comparison'}
+        $activity=[IO.File]::Open((Join-Path $hub "genava-$kind.lock"),'OpenOrCreate','ReadWrite','ReadWrite')
+        $activity.Lock(0,1)
+    }
     .venv/Scripts/python.exe scripts/sera_capture/prepare_speech.py $u "$p/in"
     Copy-Item artifacts/cog/paired/0000.png "$p/in/nala.png"
     # Do not modify a historical capture or its original measurements.
@@ -48,6 +57,7 @@ try {
     .venv/Scripts/python.exe scripts/sera_capture/compare_speech.py "$p/in/clip.json" $u "$p/on" "$p/fit" $p --calibrated
     ./scripts/sera_capture/stage_review.ps1 -Speech $p
 } finally {
+    if ($activity) { $activity.Dispose() }
     $env:PYTHONPATH=$prior
     Pop-Location
 }

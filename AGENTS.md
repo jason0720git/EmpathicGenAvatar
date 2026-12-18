@@ -1,5 +1,7 @@
 # EmpathicGenAvatar workflow
 
+- For GenAva-Video research on DEMO, start from [the study queue](docs/research-queue.md) and ResearchHub's `프로젝트/GenAva-Video.md`. Use `genava-video` for this project, separate from SERA-A2F and 3DGS. A normal Video chat or playback does not count as a study. For an explicitly requested new study, document the hypothesis, baseline, controls, failure criteria and inputs before running. Use `-Study` on the speech runner only for that study. Keep regressions separate. Never promote a new run on process exit alone. Verify its evidence and publish an aggregate and decision through the matching ResearchHub protocol. The frozen policy-v1 verifier accepts only the original study.
+
 - Prioritize empathic nonverbal control: expression, eyelids/eyes, and head motion. Body idle/gesture loops are sufficient until requirements change.
 - Inspect existing implementation and experiment history before proposing a replacement. Ditto already includes LivePortrait-derived expression residuals; see `docs/native8-expression-v3.md` and subsequent expression notes. Distinguish implemented code, observed runtime behavior, and hypotheses.
 - For technology research, use current primary papers, official repositories and model cards; record date, license, control channels, latency/hardware evidence, and limitations. Compare against the existing Ditto and LAM baselines.

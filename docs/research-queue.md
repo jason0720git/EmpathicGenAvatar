@@ -56,7 +56,8 @@
 
 - [일괄 실행](../scripts/sera_capture/replay_policy.ps1)은 현재 녹음과 동일한 4인 환경에서 `./scripts/sera_capture/replay_policy.ps1 -Run genava-repeat01`로 시작한다. 새 출력 경로를 사용한다. 로컬 두 Python 환경, TensorRT 10 워커, 미디어와 모델, GPU 공용 실행기가 필요하다. 기존 Unity 장면을 다시 호출하거나 대화 비용을 발생시키지 않는다.
 - 현재 로컬 결과는 `artifacts/genava/` 아래에 있다. `in/clip.json`과 `in/original.wav`가 입력이고 `off`, `on`, `fit`이 비교 조건이다. 웹 빌드 후 `./scripts/sera_capture/stage_review.ps1`로 영상을 다시 연결한다. 영상·음성·좌표·보정 프로필은 Git과 외부 배포에서 제외한다.
-- ResearchHub에서 `./hub.ps1 research genava-video`로 집계 판정을 재현한다. 이 PC에서는 `--captures`를 붙여 무발화 자료를 재채점할 수 있다. CPU 비교는 GPU 재렌더링과 분리했다.
+- DEMO의 [ResearchHub](https://github.com/jason0720git/ResearchHub/tree/main)에서 `./hub.ps1 research genava-video --study policy-v1`로 기존 발화 실험의 입력·세 조건·결과를 검증한다. 확인한 연구 ID는 `070649292fa246ff7dbfc582`이며 판정은 보류다. `./hub.ps1 research genava-video`와 `--captures`는 별도의 무발화 회귀다. 이 세 명령은 GPU를 호출하지 않는다.
+- DEMO 수집기가 설치된 환경에서는 일괄 실행 중 기본값이 비교다. 새 가설과 사전 기준을 기록하고 요청받은 연구를 실제로 실행할 때만 `replay_policy.ps1`에 `-Study`를 붙인다. 실행 종료 시 상태를 해제한다. 이전 연구의 완료 시각은 유지하며 새 결과는 해당 버전의 검증·집계 후에만 등록한다. 기존 `artifacts/genava`를 덮어쓰지 않는다.
 
 ## 다음 결정
 
