@@ -62,6 +62,32 @@ fs.mkdirSync(output,{recursive:true})
         }
         await shot('review')
         await button('닫기').click()
+        if(process.env.RIG_SPEECH==='1'){
+          await button('발화 비교').click()
+          const speech=page.getByRole('dialog',{name:'SERA 발화 비교 영상'})
+          await speech.getByLabel('재생 속도').selectOption('0.5')
+          await button('검증 1').click()
+          const player=speech.locator('video')
+          await page.waitForFunction(()=>document.querySelector('dialog[open] video')?.currentTime>1)
+          const anchor=await player.evaluate(v=>v.currentTime)
+          for(const mode of ['control','reference']){
+            await speech.getByLabel('발화 비교 방식').selectOption(mode)
+            for(const actor of ['Nala','Seoyeon','Doyun','Hana']){
+              const clip=actor+(mode==='control'?'-Speech':'-Reference')
+              await speech.getByLabel('비교 영상 선택').selectOption(actor+'-Speech')
+              await page.waitForFunction(({clip,anchor})=>{
+                const v=document.querySelector('dialog[open] video')
+                return v.currentSrc.endsWith(clip+'.mp4')&&v.readyState>=2&&v.paused&&!v.muted&&
+                  Math.abs(v.currentTime-anchor)<.04&&v.playbackRate===.5
+              },{clip,anchor})
+            }
+          }
+          await player.evaluate(async v=>{v.muted=true;await v.play()})
+          await page.waitForFunction(anchor=>document.querySelector('dialog[open] video').currentTime>anchor+.2,anchor)
+          await button('다음 프레임').click()
+          await shot('speech')
+          await button('닫기').click()
+        }
       }
     }
     await button('기쁨').click()

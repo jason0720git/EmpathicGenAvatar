@@ -1,5 +1,5 @@
 # Run after the local web build. Never bundle recordings into a deployment build.
-param([string]$Source = "artifacts/cog")
+param([string]$Source = "artifacts/cog", [string]$Speech = "artifacts/speech")
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "../..")
 $dist = Join-Path $root "apps/web/dist"
@@ -11,4 +11,15 @@ foreach ($clip in $clips) {
 $folder = New-Item -ItemType Directory -Path "$dist/sera-comparison" -Force
 foreach ($clip in $clips) {
     Copy-Item -LiteralPath "$Source/$clip.mp4" -Destination $folder.FullName
+}
+if (Test-Path -LiteralPath "$Speech/speech.json" -PathType Leaf) {
+    foreach ($person in @("Nala","Seoyeon","Doyun","Hana")) {
+        Copy-Item -LiteralPath "$Speech/$person-Speech.mp4" -Destination $folder.FullName
+    }
+    Copy-Item -LiteralPath "$Speech/speech.json" -Destination $folder.FullName
+    if (Test-Path -LiteralPath "$Speech/Nala-Reference.mp4" -PathType Leaf) {
+        foreach ($person in @("Nala","Seoyeon","Doyun","Hana")) {
+            Copy-Item -LiteralPath "$Speech/$person-Reference.mp4" -Destination $folder.FullName
+        }
+    }
 }

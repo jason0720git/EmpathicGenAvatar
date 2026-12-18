@@ -45,13 +45,17 @@ def geometry(mesh, matrix):
     return np.r_[eyes.ravel(), curve, gap, yaw, pitch, roll]
 
 
-def measure(tracker, rgb):
+def detect_mesh(tracker, rgb):
     import mediapipe as mp
     result = tracker.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb)))
     if not result.face_landmarks:
         raise ValueError("No face found in rendered calibration probe")
     mesh = np.array([(p.x*rgb.shape[1],p.y*rgb.shape[0]) for p in result.face_landmarks[0]])
-    return geometry(mesh, np.asarray(result.facial_transformation_matrixes[0]))
+    return mesh, np.asarray(result.facial_transformation_matrixes[0])
+
+
+def measure(tracker, rgb):
+    return geometry(*detect_mesh(tracker, rgb))
 
 
 def features(samples):
