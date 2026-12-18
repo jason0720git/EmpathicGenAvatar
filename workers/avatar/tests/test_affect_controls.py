@@ -493,11 +493,11 @@ def test_speech_boundary_anchors_only_silent_frames_with_live_duration():
 def test_native_motion_defaults_and_original_idle_are_restored():
     import inspect
     from app.main import DittoLiveRuntime, DittoRealtimeRuntime, IDLE_ASSET_VERSION, build_idle_ctrl_info, DITTO_TURN_LEAD_FRAMES, DITTO_TURN_TAIL_FRAMES
-    # Do not regress into expression-only head locking in either setup path.
-    assert 'use_d_keys=' not in inspect.getsource(DittoLiveRuntime._generate_idle_blocking)
+    # Spoken turns retain native head motion. Cached nod clips are separately
+    # tested through _generate_idle_blocking with captured SDK setup arguments.
     assert 'use_d_keys=' not in inspect.getsource(DittoRealtimeRuntime._run_realtime_sdk)
     assert 'set_boundary_timeline(' not in inspect.getsource(DittoRealtimeRuntime._run_realtime_sdk)
-    assert IDLE_ASSET_VERSION == 14  # SERA blink and nod tracks invalidate older loops.
+    assert IDLE_ASSET_VERSION == 16
     assert DITTO_TURN_LEAD_FRAMES == DITTO_TURN_TAIL_FRAMES == 25
     for variant in range(3):
         controls=build_idle_ctrl_info(variant,400)

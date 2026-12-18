@@ -3,7 +3,8 @@ import {MuscleEditor, type Muscles, type RigTarget} from './RigStudio'
 
 type Target = {expression:string;intensity:number;head:{yaw_deg:number;pitch_deg:number;roll_deg:number};gaze:{x:number;y:number}}
 const initial:Target={expression:'neutral',intensity:.4,head:{yaw_deg:0,pitch_deg:0,roll_deg:0},gaze:{x:0,y:0}}
-export function LiveControls({socket,displayedPts,baseline=initial,rig}:{rig?:RigTarget;socket:WebSocket|null;displayedPts:()=>number;baseline?:Target}) {
+type ControlTrace = (phase: string, details: Record<string, string | number>) => void
+export function LiveControls({socket,displayedPts,baseline=initial,rig,onTrace}:{rig?:RigTarget;socket:WebSocket|null;displayedPts:()=>number;baseline?:Target;onTrace?:ControlTrace}) {
   const [target,setTarget]=useState<Target>(initial)
   const [muscles,setMuscles]=useState<Muscles>({})
   const [editorId,setEditorId]=useState(0)
@@ -13,6 +14,7 @@ export function LiveControls({socket,displayedPts,baseline=initial,rig}:{rig?:Ri
   const [connected,setConnected]=useState(false)
   const seq=useRef(0), pending=useRef<{seq:number;pts:number}|null>(null)
   const readPts=useRef(displayedPts); readPts.current=displayedPts
+  const trace=useRef(onTrace); trace.current=onTrace
   const base=useRef(baseline);base.current={expression:baseline.expression,intensity:baseline.intensity,head:{...baseline.head},gaze:{x:baseline.gaze.x,y:baseline.gaze.y}}
   useEffect(()=>{
     seq.current=0;pending.current=null
@@ -25,6 +27,13 @@ export function LiveControls({socket,displayedPts,baseline=initial,rig}:{rig?:Ri
       if(typeof event.data!=='string')return
       try {
         const data=JSON.parse(event.data)
+        if(data.type==='control.received'||data.type==='control.applied'||data.type==='control.error'){
+          const detail: Record<string, string | number> = {seq: data.seq ?? 0}
+          if (typeof data.pts_ms === 'number') detail.pts_ms = data.pts_ms
+          if (data.head_deg) Object.assign(detail, data.head_deg)
+          if (typeof data.detail === 'string') detail.error = data.detail
+          trace.current?.(data.type, detail)
+        }
         if(data.type==='control.error'&&data.seq===undefined){
           pending.current=null;setConnected(false);setStatus(`실시간 제어 종료: ${data.detail}`);return
         }
@@ -42,18 +51,25 @@ export function LiveControls({socket,displayedPts,baseline=initial,rig}:{rig?:Ri
     if(rig&&socket.readyState===1) {
       const {closure,...face}=rig
       socket.send(JSON.stringify({type:'control',seq:++seq.current,...face,lock_head:true,...(closure>0?{closure}:{})}))
+      trace.current?.('requested', {seq:seq.current, channels:'rig', ...rig.head, gaze_x:rig.gaze.x, gaze_y:rig.gaze.y})
       setStatus('SERA 제어실 설정 전송')
     }
     const timer=window.setInterval(()=>{
-      if(pending.current&&readPts.current()>=pending.current.pts){setStatus(`명령 ${pending.current.seq} 화면 반영 · ${pending.current.pts}ms부터 부드럽게 전환`);pending.current=null}
+      if(pending.current&&readPts.current()>=pending.current.pts){
+        trace.current?.('displayed', {seq: pending.current.seq, pts_ms: pending.current.pts, display_pts_ms: readPts.current()})
+        setStatus(`명령 ${pending.current.seq} 화면 반영 · ${pending.current.pts}ms부터 부드럽게 전환`)
+        pending.current=null
+      }
     },80)
     return()=>{clearInterval(timer);socket.removeEventListener('message',receive);socket.removeEventListener('close',close)}
   },[socket,rig])
-  const transmit=(payload:object, reset=false)=>{
+  const transmit=(payload:object, reset=false, next=target)=>{
     if(socket?.readyState!==1)return
     pending.current=null
     const id=++seq.current
     socket.send(JSON.stringify(reset?{type:'control.reset',seq:id}:{type:'control',seq:id,...payload}))
+    trace.current?.(reset?'reset':'requested', {seq:id, expression:next.expression, intensity:next.intensity,
+      ...next.head, gaze_x:next.gaze.x, gaze_y:next.gaze.y, channels:Object.keys(payload).join(',')})
     setStatus(`명령 ${id} 전송`)
   }
   const send=(next:Target,reset=false)=>{
@@ -64,7 +80,7 @@ export function LiveControls({socket,displayedPts,baseline=initial,rig}:{rig?:Ri
       if(!reset)Object.assign(changed,{expression:next.expression,intensity:next.intensity})
     }
     if(reset){setClosure(0);setLocked(false)}
-    transmit(changed,reset)
+    transmit(changed,reset,next)
   }
   return <details className="live-controls"><summary>발화 중 얼굴·머리·시선 제어</summary>
     <p>현재 답변의 얼굴 움직임을 조절합니다. 반영에는 생성·재생 버퍼만큼 지연이 있습니다.</p>

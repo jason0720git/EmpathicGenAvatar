@@ -45,3 +45,9 @@
 
 .test-toolbar .studio-link { font-size: 14px; color: #c9b6ff; text-decoration: none; }
 .test-toolbar .studio-link:hover { text-decoration: underline; }
+.head-cue-panel { margin: 12px 0; padding: 12px; border: 1px solid #45415f; border-radius: 8px; }
+.head-cue-panel div { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.head-cue-panel p, .head-cue-panel span, .head-cue-panel small { font-size: 12px; color: #c1c3d6; }
+.head-cue-panel small { display: block; margin-top: 8px; }
+.head-cue-panel button { padding: 6px 12px; border-radius: 6px; border: 1px solid #70679c; background: #28223d; color: #eeecff; cursor: pointer; }
+.head-cue-panel button:disabled { opacity: .5; cursor: default; }

@@ -28,3 +28,13 @@ it('detects a brief pause only when speech resumes after at least 150 ms',()=>{
     expect(p.observe((17+count)*.05,.04)).toBe(count===4?'nod':null)
   }
 })
+
+it('reports a busy head without queuing stale cues or alternating SERA continuers',()=>{
+  const policy=new ListeningPolicy()
+  const events=[]
+  for(let t=0;t<10;t+=.04){
+    const decision=policy.decide(t,.04,t<2)
+    if(decision?.trigger==='speech_continuer')events.push([decision.kind,decision.gate])
+  }
+  expect(events).toEqual([['continuer','head_busy'],['continuer','allow']])
+})
