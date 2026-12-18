@@ -23,3 +23,33 @@
 - 첫 큐는 .venv-perception/Scripts/python.exe scripts/body_campaign.py 로 실행한다. 진행 중에는 중복 실행하지 않는다. scripts/continue_body.ps1 -WorkerId <첫 프로세스 ID> 는 첫 실행을 기다리고 11개 영상의 해시와 길이를 확인한 후 --refine 큐를 한 번 실행한다.
 - 진행 파일은 artifacts/body-v1/status.json과 artifacts/body-v1-refine/status.json이다. 원본 영상은 인접 tmp/sera-video-probe/study*.mp4에 있다. 영상의 arms와 feet는 영역별 첫 프레임 대비 최대 평균 밝기 차이이며 관절 오차가 아니다. 동작 분류 전 접촉 시트와 실제 영상을 확인한다.
 - python scripts/body_selection.py 로 모의 선택을 재현한다. 30분마다 이 기기의 Codex에서 산출물을 확인하고 실패 후보를 재검토한다. 기존 정책 및 웹 기본값은 그대로 유지한다. 독립 검증이나 사람의 판단이 필요한 단계에서 자동화를 종료한다.
+
+## GenAva-Video 자율연구 번호 · 2026-12-18
+
+|번호|기존 실행과 연결|첫 시도와 판정|
+|---|---|---|
+|① 일상 대화|body-v1 / refine|7편 중 beat4만 남아 순환 보류|
+|② 문맥 선택|body-v1 / review|8편 중 greet와 explain만 남아 독립 평가 대기|
+|③ 음성 동작|body-v1-motion|GestureLSM 관절 생성과 입력 길이 민감도 확인. 실사 추종 보류|
+|④ 공개 모델 비교|gv04|아래 사전 계획으로 실행|
+
+④ 가설은 CaMN 또는 EMAGE가 GestureLSM보다 팔의 급격한 변화와 지연을 함께 줄인다는 것이다. 동일한 16 kHz 모노 PCM exact, conversation과 무음, 첫 1초를 직렬 처리한다. 예열 후 원음별 5회 벽시계 시간과 프레임 수를 기록한다. 15 Hz 공통 시점에서 어깨·팔꿈치·손목의 회전 속도, 급변과 무음 반응을 비교한다. 정지, 비유한 출력, 누락, 실시간 계수 1 이상은 실패로 분리한다. 부드러움만으로 자연스러움을 판정하지 않는다. 눈가림 평가와 실사 추종 전 운영 보류. 다음 번호는 ⑤부터 기존 기록을 덮어쓰지 않고 부여한다.
+
+### ④ 측정 결과와 재현
+
+RTX 5090, PyTorch 2.12.0+cu130. 5회 중앙값(ms), 발화 1과 2의 팔 평균 각속도 및 인접 각속도 벡터 차이의 95백분위(도/초). 관절별 국소 회전을 구면 보간했다. 5회 출력 최대 편차는 소수점 둘째 자리에서 0이었다.
+
+|모델|출력 Hz|4.65초 / 6.45초|첫 1초 입력 후|팔 평균|급변 P95|무음 평균|
+|---|---:|---:|---:|---:|---:|---:|
+|CaMN|15|26.95 / 32.77|11.10|31.09 / 28.90|49.77 / 42.39|18.27|
+|EMAGE|30|108.51 / 137.92|47.97|43.65 / 47.25|91.08 / 78.31|42.28|
+|GestureLSM|25|138.97 / 144.96|117.67|36.70 / 33.78|178.55 / 147.58|14.77|
+
+CaMN은 local_upper라 하체 생성 조건을 충족하지 않는다. EMAGE는 무음 활동량이 높고 GestureLSM은 각속도 급변이 크다. 무음 대조는 발화 사이 휴지 구간 평가와 구분한다. 입력 수집과 렌더링 제외, GestureLSM만 직렬화와 로컬 HTTP가 포함된다. 짧은 출력은 프레임 단위 반올림을 허용하고 세 모델에 공통인 시점까지만 평가했다. 두 음성의 결과를 한국어 일반 성능으로 해석하지 않는다.
+
+- [PantoMatrix](https://github.com/PantoMatrix/PantoMatrix/tree/c4b7d0d34ad9a64b7d36274990d338e9f1fb4aee) 소스를 artifacts/gv04/pm에 놓는다. [CaMN](https://huggingface.co/haiyangliu0/camn_audio), [EMAGE](https://huggingface.co/haiyangliu0/emage_audio)의 config.json과 pytorch_model.bin은 각각 gv04/camn_audio와 gv04/emage_audio에, emage_vq의 face, hands, upper, lower, global은 gv04 바로 아래에 둔다. 모델 카드 Apache-2.0 표기와 코드 및 데이터 권리는 별개다. 입력은 음성과 고정 화자 0, EMAGE는 전신 디코더 포함. [MegaAvatar 경유 GestureLSM](sera-neutral-body.md)은 기존 8766 서비스로 22개 관절을 받는다. 가중치 상용 권리는 미확인이다.
+- 루트에서 Python, torch, transformers, omegaconf, scipy로 scripts/gesture_lab/compare.py에 camn, emage, lsm을 하나씩 인자로 주어 실행한다. 입력은 ../tmp/sera-gesture-probe/{exact,conversation}.raw다. python scripts/gesture_lab/analyze.py로 metrics.json과 로컬 index.html을 만든다. 프리뷰는 첫 루트 방향을 정렬한 근사 골격이며 실제 이동, 손가락 및 실사 영상은 없다.
+
+### ⑤ 후속 계획
+
+④ 원본 대비 무음 시 동작 감쇠와 인과적 회전 평활화를 분리해 평가한다. 같은 PCM과 시점에서 팔 급변, 움직임 유지율, 지연을 함께 확인한다. 정지나 과도한 지연으로 얻은 평활화는 제외하고 실사 및 독립 평가 전 운영 보류를 유지한다.
