@@ -6,19 +6,17 @@ import numpy as np
 
 from .speech_metrics import PEOPLE, masks, signals
 
+PROTOCOL = "genava-policy-v1"
+
 
 def axes():
-    # Expression residuals in source-relative Ditto coordinates. No center lips.
-    b = np.zeros((9,21,3))
+    # Only brow, lid and cheek residuals. Never fit mouth points.
+    b = np.zeros((5,21,3))
     b[0,[1,2],1] = [.006,-.006]
     b[1,[1,2],0] = [-.007,.007]
     b[2,[1,2],1] = [.004,.004]
     b[3,[13,16],1] = [.005,.0016]
     b[4,[3,7],1] = -.005
-    b[5,14,1] = -.006
-    b[6,5,1] = -.004
-    b[7,[3,7],0] = [-.006,.006]
-    b[8,20,1] = -.0035
     return b
 
 
@@ -41,17 +39,12 @@ def controls(data, rest):
         bilateral("Brow_Raise_Inner")/35, bilateral("Brow_Raise_Outer")/35,
         bilateral("Brow_Drop")/20, bilateral("Brow_Compress")/20,
         bilateral("Eye_Wide")/20, bilateral("Eye_Squint")/12, bilateral("Cheek_Raise")/22,
-        bilateral("Mouth_Smile")/15, bilateral("Mouth_Dimple")/15,
-        bilateral("Mouth_Stretch")/28, bilateral("Mouth_Press")/24,
-        bilateral("Mouth_Funnel_Up")/36, bilateral("Mouth_Pucker_Up")/40,
-        weights[:,names.index("Jaw_Open")]/30, weights[:,names.index("Mouth_Close")]/25,
         *[np.array([row["head"][k] for row in rows])/6 for k in "xyz"]])
     return np.clip(feature-feature[rest].mean(0),-2,2)
 
 
 def response(y):
-    return np.column_stack([y["lift"]*.5,y["lid"]*1.4,y["corner"]*.5,
-                            y["width"]*.22,y["curve"]*.56,y["gap"]*.14])
+    return np.column_stack([y["lift"]*.5, y["lid"]*1.4])
 
 
 def ridge(x,y,penalty):
@@ -73,11 +66,6 @@ def calibrate(data, reference, baseline, perturbed):
     movement = response(signals(probe,rest))-response(before)
     eligible = (np.arange(k)<k-25)&~blink[:k]
     jac = ridge(perturb(k)[eligible],movement[:k][eligible],4.)
-    mask = np.zeros_like(jac)
-    mask[:4,:6] = 1
-    mask[4] = 1
-    mask[5:,6:] = 1
-    jac *= mask
     correction = ridge(jac.T,np.eye(jac.shape[1]),1.6).T
     # Fit controls -> pose first. Gains are local to this camera setup.
     gains = []
@@ -85,8 +73,10 @@ def calibrate(data, reference, baseline, perturbed):
         seen, goal = before[key][chosen], truth[key][chosen]
         gain = (seen@goal+30)/(seen@seen+30)
         gains.append(np.clip(gain,-1.15,1.15))
-    ratio = np.clip((truth["blink"][voiced&blink].mean()+10)/
-                    (before["blink"][voiced&blink].mean()+10),.92,1.38)
+    ratio = 1.
+    if (voiced & blink).any():
+        ratio = np.clip((truth["blink"][voiced&blink].mean()+10)/
+                        (before["blink"][voiced&blink].mean()+10),.92,1.38)
     return correction, np.array(gains), ratio, jac
 
 
@@ -113,16 +103,16 @@ def apply(data, params, prior=None):
     rest, _, blink = masks(data,"fit")
     x = controls(data,rest)
     coefficients, gains, ratio, inverse, forecast = params
-    limits = np.array([1.,.95,.7,.72,.8,1.35,.88,.8,.78])
+    limits = np.array([1.,.95,.7,.72,.8])
     adjustments = x@coefficients
     if prior is not None:
         seen = response(signals(prior,rest))
         error = x@forecast-seen
-        error[blink,:6] = 0
+        error[blink] = 0
         # Preserve wide-eye surprise, which is rare in the fitting set.
-        error[:,:6] *= np.clip(1-np.abs(x[:,4:5]),0,1)
+        error *= np.clip(1-np.abs(x[:,4:5]),0,1)
         feedback = np.clip(error@inverse,-.85,.85)
-        feedback *= np.array([.58,.4,.38,.42,.28,.68,.43,.33,.27])
+        feedback *= np.array([.58,.4,.38,.42,.28])
         feedback[rest] = 0
         # A short symmetric filter is affordable for offline replays.
         padded = np.pad(feedback,((1,1),(0,0)),mode="edge")
@@ -134,11 +124,13 @@ def apply(data, params, prior=None):
 def export_profile(path, params):
     """Store the reusable transform separately from the recording and its frame track."""
     coefficients, gains, ratio, inverse, forecast = params
-    np.savez(path, coefficients=coefficients, gains=gains, ratio=ratio, inverse=inverse, forecast=forecast)
+    np.savez(path, protocol=PROTOCOL, coefficients=coefficients, gains=gains, ratio=ratio, inverse=inverse, forecast=forecast)
 
 
 def reuse_profile(path, data, prior=None):
     with np.load(path, allow_pickle=False) as saved:
+        if str(saved["protocol"]) != PROTOCOL:
+            raise ValueError("Incompatible policy profile")
         params = tuple(saved[k] for k in ("coefficients","gains","ratio","inverse","forecast"))
     return apply(data,params,prior)
 
@@ -154,13 +146,22 @@ if __name__=="__main__":
     args = parser.parse_args()
     args.output.mkdir(exist_ok=True,parents=True)
     data = json.loads(args.clip.read_text())
+    if data.get("protocol") != PROTOCOL:
+        raise ValueError("Use the nonverbal policy protocol")
+    digest = hashlib.sha256(args.clip.read_bytes()).hexdigest()
     ref = np.load(args.unity/"motion.npy")
     for who in PEOPLE:
+        for folder in [args.probe, *args.trials]:
+            receipt = json.loads((folder/who/"receipt.json").read_text())
+            expected = "probe" if folder == args.probe else "on" if folder == args.trials[0] else "fit"
+            if (receipt["protocol"] != PROTOCOL or receipt["clip_sha256"] != digest
+                    or receipt["variant"] != expected):
+                raise ValueError("Mismatched replay, person or variant")
         samples = [np.load(p/who/"motion.npy") for p in args.trials]
         probe = np.load(args.probe/who/"motion.npy")
         params = fit(data,ref,samples[0],probe,samples)
         export_profile(args.output/f"{who}-profile.npz",params)
         track = apply(data,params,samples[-1] if len(samples)>1 else None)
         print(who, params[1].round(3),round(params[2],3),np.abs(track["delta"]).max())
-        np.savez(args.output/f"{who}.npz",clip=hashlib.sha256(args.clip.read_bytes()).hexdigest(),
+        np.savez(args.output/f"{who}.npz",protocol=PROTOCOL,clip=digest,
                  coefficients=params[0],**track)

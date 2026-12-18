@@ -561,7 +561,12 @@ def build_ditto_ctrl_info(plan: MotionPlan, frame_count: int, fps: int = 25, fra
             weight = phase * phase * (3 - 2 * phase)
             if plan.gaze.pattern == "avert_return":
                 # Skip rather than truncate an event when known audio is short.
-                weight *= gaze_aversion_weight((frame-frame_offset) / fps) if frame_count / fps >= 3.64 else 0.0
+                # SERA times a glance from the first PCM frame. The streaming
+                # timeline also contains silent motion bridges at both ends.
+                padded = plan.temporal_policy == "sera" and hold_expression_end
+                elapsed = frame - frame_offset - (DITTO_TURN_LEAD_FRAMES if padded else 0)
+                spoken = frame_count - (DITTO_TURN_LEAD_FRAMES + DITTO_TURN_TAIL_FRAMES if padded else 0)
+                weight *= gaze_aversion_weight(elapsed / fps) if spoken / fps >= 3.64 else 0.0
             controls[frame]["delta_exp"] = controls[frame].get("delta_exp", 0) + gaze_delta * weight
     if profile or plan.temporal_policy == "sera":
         for i, closure in enumerate(blink_track(frame_count)):

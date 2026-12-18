@@ -10,10 +10,10 @@ const clips = [
   ['Hana-Combined','하나 · 추가 검증'],
 ] as const
 const dialogue = [
-  ['Nala-Speech','Nala · 동일 인물'],
-  ['Seoyeon-Speech','서연'],
-  ['Doyun-Speech','도윤'],
-  ['Hana-Speech','하나'],
+  ['Nala-Policy','Nala · 동일 인물'],
+  ['Seoyeon-Policy','서연'],
+  ['Doyun-Policy','도윤'],
+  ['Hana-Policy','하나'],
 ] as const
 
 export function RigReview(){
@@ -28,8 +28,8 @@ function ReviewPlayer({speech}:{speech:boolean}){
   const [available,setAvailable]=useState(false)
   const [clip,setClip]=useState<string>(choices[0][0])
   const [markers,setMarkers]=useState<number[]>([])
-  const [hasReference,setHasReference]=useState(false)
-  const [reference,setReference]=useState(false)
+  const [hasCalibration,setHasCalibration]=useState(false)
+  const [calibrated,setCalibrated]=useState(false)
   const [speed,setSpeed]=useState(1)
   const seek=useRef(0)
   const [frame,setFrame]=useState(0)
@@ -46,8 +46,8 @@ function ReviewPlayer({speech}:{speech:boolean}){
     if(speech)fetch('/sera-comparison/speech.json',{signal}).then(r=>r.json()).then(data=>{
       if(Array.isArray(data.turns)&&data.turns.length===4&&data.turns.every(Number.isFinite))setMarkers(data.turns)
     }).catch(()=>{})
-    if(speech)fetch('/sera-comparison/Nala-Reference.mp4',{method:'HEAD',signal})
-      .then(r=>setHasReference(r.ok&&Boolean(r.headers.get('content-type')?.startsWith('video/'))))
+    if(speech)fetch('/sera-comparison/Nala-Calibration.mp4',{method:'HEAD',signal})
+      .then(r=>setHasCalibration(r.ok&&Boolean(r.headers.get('content-type')?.startsWith('video/'))))
       .catch(()=>{})
     return ()=>controller.abort()
   },[speech,choices])
@@ -64,8 +64,8 @@ function ReviewPlayer({speech}:{speech:boolean}){
     v.currentTime=(k+.1)/25
   }
   if(!available)return null
-  const label=speech?'SERA 발화 비교':'SERA 동작 비교'
-  const source=reference?clip.replace('-Speech','-Reference'):clip
+  const label=speech?'GenAva-Video · SERA 발화 비교':'SERA 동작 비교'
+  const source=calibrated?clip.replace('-Policy','-Calibration'):clip
   function rememberTime(){
     const player=video.current
     // A second switch can arrive before the first source has loaded its
@@ -85,11 +85,11 @@ function ReviewPlayer({speech}:{speech:boolean}){
         }}>
           {choices.map(([key,name])=><option key={key} value={key}>{name}</option>)}
         </select>
-        {hasReference&&<select aria-label="발화 비교 방식" value={reference?'reference':'control'} onChange={e=>{
-          rememberTime();setReference(e.target.value==='reference')
+        {hasCalibration&&<select aria-label="발화 비교 방식" value={calibrated?'calibrated':'control'} onChange={e=>{
+          rememberTime();setCalibrated(e.target.value==='calibrated')
         }}>
-          <option value="control">제어값 보정 전후</option>
-          <option value="reference">Unity 영상 참조 전후</option>
+          <option value="control">SERA 정책 끔 / 켬</option>
+          <option value="calibrated">인물별 보정 전후</option>
         </select>}
         {speech&&<select aria-label="재생 속도" value={speed} onChange={e=>{
           setSpeed(Number(e.target.value))
@@ -110,9 +110,9 @@ function ReviewPlayer({speech}:{speech:boolean}){
         {markers.map((seconds,i)=><button type="button" key={i} onClick={()=>{
           seek.current=seconds
           if(video.current)video.current.currentTime=seconds
-        }}>{reference?'답변 '+(i+1):(i<2?'보정 ':'검증 ')+(i%2+1)}</button>)}
-        <small>{reference?'오프라인 보정 · 오른쪽 결과는 모든 답변의 Unity 영상도 사용했습니다.':
-          speech?'실제 SERA 음성 · 인물을 바꾸면 같은 시점에서 멈춥니다.':'동일 입력 · 25 fps · 녹화본이며 현재 슬라이더와 독립적으로 재생됩니다.'}</small>
+        }}>{!calibrated?'답변 '+(i+1):(i<2?'보정 ':'검증 ')+(i%2+1)}</button>)}
+        <small>{calibrated?'앞 두 답변으로 눈과 머리를 보정했습니다. 두 영상 모두 Ditto 자체 립싱크를 사용합니다.':
+          speech?'Ditto 자체 립싱크 · 이 발화에 독립 시선 이동은 없습니다. 시선은 Unity 비교 영상에서 확인하세요.':'동일 입력 · 25 fps · 녹화본이며 현재 슬라이더와 독립적으로 재생됩니다.'}</small>
       </footer>
     </dialog>
   </>

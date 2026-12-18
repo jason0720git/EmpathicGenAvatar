@@ -526,3 +526,19 @@ def test_sera_speech_trajectory_and_receipt_start_after_the_pcm_lead():
     assert all(controls[i]["delta_pitch"] == 0 for i in range(opening+1))
     assert controls[opening+7]["delta_pitch"] > 4
     assert controls[opening+16]["delta_pitch"] == 0
+
+
+def test_sera_glance_uses_spoken_length_and_lead_relative_clock():
+    from app.main import GazeIntent, DITTO_TURN_LEAD_FRAMES, DITTO_TURN_TAIL_FRAMES
+    plan = MotionPlan(temporal_policy="sera", stance="comfort", intensity=0,
+                      gaze=GazeIntent(mode="pupil", pattern="avert_return", x=.2))
+    start = 13 + DITTO_TURN_LEAD_FRAMES
+    def gaze(frames):
+        controls = build_ditto_ctrl_info(plan, frames + DITTO_TURN_LEAD_FRAMES + DITTO_TURN_TAIL_FRAMES,
+                                         frame_offset=13, hold_expression_end=True)
+        return [row.get("delta_exp", np.zeros((1,63))).reshape(21,3)[11,0] for row in controls.values()]
+    assert not np.any(gaze(90))
+    long = gaze(135)
+    assert not np.any(long[:start+51])
+    assert long[start+60] > 0
+    assert not np.any(long[start+85:])

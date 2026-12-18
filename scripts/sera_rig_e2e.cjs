@@ -64,17 +64,17 @@ fs.mkdirSync(output,{recursive:true})
         await button('닫기').click()
         if(process.env.RIG_SPEECH==='1'){
           await button('발화 비교').click()
-          const speech=page.getByRole('dialog',{name:'SERA 발화 비교 영상'})
+          const speech=page.getByRole('dialog',{name:'GenAva-Video · SERA 발화 비교 영상'})
           await speech.getByLabel('재생 속도').selectOption('0.5')
-          await button('검증 1').click()
+          await button('답변 3').click()
           const player=speech.locator('video')
           await page.waitForFunction(()=>document.querySelector('dialog[open] video')?.currentTime>1)
           const anchor=await player.evaluate(v=>v.currentTime)
-          for(const mode of ['control','reference']){
+          for(const mode of ['control','calibrated']){
             await speech.getByLabel('발화 비교 방식').selectOption(mode)
             for(const actor of ['Nala','Seoyeon','Doyun','Hana']){
-              const clip=actor+(mode==='control'?'-Speech':'-Reference')
-              await speech.getByLabel('비교 영상 선택').selectOption(actor+'-Speech')
+              const clip=actor+(mode==='control'?'-Policy':'-Calibration')
+              await speech.getByLabel('비교 영상 선택').selectOption(actor+'-Policy')
               await page.waitForFunction(({clip,anchor})=>{
                 const v=document.querySelector('dialog[open] video')
                 return v.currentSrc.endsWith(clip+'.mp4')&&v.readyState>=2&&v.paused&&!v.muted&&
@@ -106,7 +106,9 @@ fs.mkdirSync(output,{recursive:true})
     await button('이 설정으로 WAV 테스트 →').click()
     await page.locator('.live-controls summary').first().click()
     await button('SERA 설정으로 생성·재생').click({timeout:90000})
-    await page.waitForFunction(()=>Number(document.querySelector('canvas.rendered-avatar-video')?.dataset.ptsMs)>200)
+    // A fresh motion revision rebuilds all six local idle clips before the first WAV.
+    await page.waitForFunction(()=>Number(document.querySelector('canvas.rendered-avatar-video')?.dataset.ptsMs)>200,
+      undefined,{timeout:90000})
     await page.evaluate(()=>{
       window.rigFrames=[]
       const canvas=document.querySelector('canvas.rendered-avatar-video')

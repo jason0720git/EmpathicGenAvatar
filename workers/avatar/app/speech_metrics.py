@@ -1,4 +1,4 @@
-"""Articulation-aware, neutral-relative measurements of the displayed frames."""
+"""Nonverbal policy replay. Compare only the upper face and head against Unity."""
 import argparse
 import hashlib
 import json
@@ -13,18 +13,18 @@ PEOPLE = ("nala","seoyeon","doyun","hana")
 
 
 def sample(mesh, matrix):
-    # Corners are referenced to the base of the nose, not to a moving lower lip.
-    axis = mesh[263]-mesh[33]
-    width = np.linalg.norm(axis)
-    normal = np.array([-axis[1],axis[0]])/width
-    elevation = (mesh[2]-mesh[[61,291]]) @ normal/width
-    return np.r_[geometry(mesh,matrix), elevation, np.linalg.norm(mesh[291]-mesh[61])/width]
+    # Retain the shared 129-value layout, masking both oral columns.
+    values = geometry(mesh,matrix)
+    values[124:126] = 0
+    return values
 
 
-def measure_clip(clip, folder, unity, probe=False):
+def measure_clip(clip, folder, unity, probe=False, output=None):
     import cv2
     data = json.loads(clip.read_text(encoding="utf8"))
     rows = data["frames"]
+    if data.get("protocol") != "genava-policy-v1":
+        raise ValueError("Expected nonverbal replay")
     if not unity:
         receipt = json.loads((folder/"receipt.json").read_text())
         digest = data["pcm_sha256"]
@@ -48,7 +48,7 @@ def measure_clip(clip, folder, unity, probe=False):
                 raise ValueError(f"Detection failure at {path}") from e
     if not np.isfinite(samples).all():
         raise ValueError("Non-finite observation")
-    np.save(folder/"motion.npy",samples)
+    np.save((output or folder)/"motion.npy",samples)
     print("measured",folder,len(samples),flush=True)
 
 
@@ -58,26 +58,26 @@ def masks(data, split):
     blink = np.array([r["weights"][data["names"].index("Eye_Blink_L")] for r in rows])
     active = np.array([r["level"] >= .005 for r in rows])
     chosen = (turns>0) & ((turns<=2) if split=="fit" else (turns>2))
-    return (turns==0)&(blink<1), active&chosen, blink>1
+    rest = (turns==0)&(blink<1)
+    if not rest.any() or not (active&chosen&(blink<=1)).any():
+        raise ValueError("Missing neutral or voiced non-blink samples")
+    return rest, active&chosen, blink>1
 
 
 def signals(values, rest):
     eye = values[:,:124].reshape(-1,2,31,2)
-    neutral = values[rest].mean(axis=0)
-    delta = values-neutral
+    angles = values[:,126:129]
+    delta = angles-angles[rest].mean(axis=0)
     el = eye[:,:,12,1]-eye[:,:,4,1]
     brow = -eye[:,:,16:26,1]
-    # Return both brow segments per side, and both corners, so opposite errors
+    # Return both brow segments per side so opposite errors
     # do not cancel each other. Coordinates are measured in the local eye frame.
     segments = np.stack([brow[:,:,:5].mean(-1),brow[:,:,5:].mean(-1)],axis=-1)
-    scale = neutral[131]
     return dict(brow=(brow-brow[rest].mean(0))*100,
                 lift=(segments-segments[rest].mean(0)).reshape(-1,4)*100,
                 lid=(el-el[rest].mean(0))*100,
                 blink=(1-el/el[rest].mean(0))*100,
-                corner=delta[:,129:131]*100/scale, width=delta[:,131]*100/scale,
-                curve=delta[:,124]*100, gap=delta[:,125]*100,
-                yaw=delta[:,126], pitch=delta[:,127], roll=delta[:,128])
+                yaw=delta[:,0], pitch=delta[:,1], roll=delta[:,2])
 
 
 def metrics(data, reference, values, split):
@@ -117,12 +117,13 @@ if __name__=="__main__":
     parser.add_argument("unity",type=Path)
     parser.add_argument("trials",nargs="*",type=Path)
     parser.add_argument("--measure",action="store_true")
+    parser.add_argument("--unity-output",type=Path)
     parser.add_argument("--probe",action="store_true")
     parser.add_argument("--split",choices=["fit","test"],default="fit")
     args = parser.parse_args()
     if args.measure:
         if not args.trials:
-            measure_clip(args.clip,args.unity,True)
+            measure_clip(args.clip,args.unity,True,output=args.unity_output)
         for folder in args.trials:
             for who in PEOPLE:
                 measure_clip(args.clip,folder/who,False,args.probe)

@@ -1,4 +1,4 @@
-"""Sample Unity at Ditto's 25 Hz PTS. Retain the exact matched image and raw controls."""
+"""Sample Unity at Ditto's 25 Hz PTS. Retain the image index and nonverbal controls."""
 import argparse
 import hashlib
 import json
@@ -7,6 +7,13 @@ import wave
 
 import numpy as np
 from scipy.signal import resample_poly
+
+# SERA articulation-only mode routes jaw, visemes and lip shaping separately.
+# Only expressive corners, brows, lids, cheeks and blinks may enter this replay.
+POLICY = [f"{k}_{s}" for k in (
+    "Brow_Raise_Inner", "Brow_Raise_Outer", "Brow_Drop", "Brow_Compress",
+    "Eye_Blink", "Eye_Wide", "Eye_Squint", "Cheek_Raise",
+    "Mouth_Smile", "Mouth_Frown", "Mouth_Dimple") for s in ("L","R")]
 
 
 def write_wav(path, pcm, rate):
@@ -18,6 +25,7 @@ def write_wav(path, pcm, rate):
 def prepare(source, output):
     rows = [json.loads(line) for line in (source/"trace.jsonl").read_text().splitlines()]
     names = (source/"names.txt").read_text(encoding="utf-8-sig").splitlines()
+    indices_by_channel = [names.index(key) for key in POLICY]
     [path] = source.glob("*-playout.wav")
     with wave.open(str(path), "rb") as wav:
         rate = wav.getframerate()
@@ -25,8 +33,8 @@ def prepare(source, output):
             raise ValueError("Expected mono PCM16 with integral samples per frame")
         original = np.frombuffer(wav.readframes(wav.getnframes()), dtype="<i2")
     cursor = np.array([r["sample"]-r["queue"] for r in rows])
-    if np.any(np.diff(cursor)<0) or rows[-1]["sdk"] <= 0 or any(r["mode"] != 7 for r in rows):
-        raise ValueError("Invalid speaker clock or missing SDK")
+    if not len(cursor) or np.any(np.diff(cursor)<0):
+        raise ValueError("Invalid speaker clock")
     # Ignore the first second of camera warmup, keep the pre-turn idle reference.
     step = rate//25
     start = max(0, cursor[0]+rate)
@@ -44,14 +52,15 @@ def prepare(source, output):
         raise ValueError("Missing capture interval")
     frames = []
     for i, idx in enumerate(indices):
-        row = rows[idx]
+        row = rows[idx].copy()
         if len(row["weights"]) != len(names):
             raise ValueError("Mesh layout changed")
+        row["weights"] = [row["weights"][j] for j in indices_by_channel]
         row.update(source_index=int(idx), time_ms=i*40, error_ms=error[i],
                    level=float(np.sqrt(np.mean((pcm[i*step:(i+1)*step]/32768.)**2))))
         frames.append(row)
     data = dict(rate=rate, start_sample=int(start), source_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
-                pcm_sha256=hashlib.sha256(resampled.tobytes()).hexdigest(), names=names, frames=frames)
+                pcm_sha256=hashlib.sha256(resampled.tobytes()).hexdigest(), names=POLICY, protocol="genava-policy-v1", frames=frames)
     (output/"clip.json").write_text(json.dumps(data, allow_nan=False), encoding="utf8")
     print(n, "frames, ms abs sync error p50/p95/max", np.percentile(np.abs(error),[50,95,100]))
     for turn in sorted({r["turn"] for r in frames}):

@@ -15,11 +15,11 @@ from compare_video import font, WHITE, SUB, AQUA
 PEOPLE = {"nala":"Nala","seoyeon":"서연","doyun":"도윤","hana":"하나"}
 STANCE = {"comfort":"위로","celebrate":"축하","surprise":"놀람","plain":"일반","encourage":"응원"}
 BARS = (("눈썹 안쪽","Brow_Raise_Inner"),("눈썹 바깥","Brow_Raise_Outer"),
-        ("눈 가늘게","Eye_Squint"),("눈 감기","Eye_Blink"),("입꼬리","Mouth_Smile"),("턱 열기","Jaw_Open"))
+        ("눈 가늘게","Eye_Squint"),("눈 감기","Eye_Blink"),("입꼬리","Mouth_Smile"),("볼 올림","Cheek_Raise"))
 SIZE = (1600,784)
 
 
-def panel(paths, data, i, who, visual=False):
+def panel(paths, data, i, who, calibrated=False):
     rows = data["frames"]
     row = rows[i]
     actor = PEOPLE[who]
@@ -27,14 +27,14 @@ def panel(paths, data, i, who, visual=False):
     d = ImageDraw.Draw(frame)
     turn = row["turn"]
     phase = ("보정" if turn<=2 else "검증")+f" {(turn-1)%2+1}" if turn else "대기"
-    if visual:
-        phase = f"영상 참조   ·   답변 {turn}" if turn else "영상 참조   ·   대기"
+    if not calibrated:
+        phase = f"정책 비교   ·   답변 {turn}" if turn else "정책 비교   ·   대기"
     state = STANCE.get(row["stance"],"")
     d.text((22,13),f"SERA    /    {phase}    {state}",font=font(26,True),fill=WHITE)
     d.text((1576,19),f"실제 대화 음성    ·    {i/25:05.2f} / {len(rows)/25:05.2f} s    ·    25 fps",
            anchor="ra",fill=SUB,font=font(19))
-    labels = (["Unity HDRP   ·   Nala",f"Ditto   ·   {actor}   /   제어값 보정",f"Ditto   ·   {actor}   /   영상 참조 보정"]
-              if visual else ["Unity HDRP   ·   Nala",f"Ditto   ·   {actor}   /   발화 보정 전",f"Ditto   ·   {actor}   /   발화 보정 후"])
+    labels = (["Unity HDRP   ·   Nala",f"Ditto   ·   {actor}   /   SERA 적용",f"Ditto   ·   {actor}   /   인물별 보정"]
+              if calibrated else ["Unity HDRP   ·   Nala",f"Ditto   ·   {actor}   /   정책 끔",f"Ditto   ·   {actor}   /   SERA 적용"])
     for j, (root, label) in enumerate(zip(paths,labels)):
         x = 20+524*j
         path = root/(f"{row['source_index']:05d}.jpg" if j==0 else f"{i:04d}.jpg")
@@ -52,7 +52,8 @@ def panel(paths, data, i, who, visual=False):
         d.rectangle((x,663,x+233,668),fill="#2d3950")
         if v>0:
             d.rectangle((x,663,x+233*min(1,v/100),668),fill=AQUA)
-    d.text((24,696),"SERA 최종 제어값   ·   양쪽 평균   /   0–100",fill=SUB,font=font(18))
+    head = row["head"]
+    d.text((24,696),f"SERA 표정   ·   양쪽 평균 0–100         머리   좌우 {head['y']:+.1f}°   상하 {head['x']:+.1f}°   기울기 {head['z']:+.1f}°",fill=SUB,font=font(18))
     d.text((1574,696),f"원본 프레임   {row['frame']}     ·     입력 시차   {row['error_ms']:+.1f} ms",fill=SUB,font=font(18),anchor="ra")
     d.rectangle((20,754,1580,758),fill="#2d3950")
     d.rectangle((20,754,20+1560*(i+1)/len(rows),758),fill=AQUA)
@@ -61,12 +62,14 @@ def panel(paths, data, i, who, visual=False):
 
 def render(args,who):
     paths = [args.unity,args.baseline/who,args.final/who]
-    for folder in paths[1:]:
+    expected = ("on","fit") if args.calibrated else ("off","on")
+    for folder, variant in zip(paths[1:],expected):
         info = json.loads((folder/"receipt.json").read_text())
-        if (info["clip_sha256"]!=hashlib.sha256(args.clip.read_bytes()).hexdigest() or
+        if (info["protocol"] != "genava-policy-v1" or info["variant"] != variant or
+                info["clip_sha256"]!=hashlib.sha256(args.clip.read_bytes()).hexdigest() or
                 info["pcm_sha256"]!=args.data["pcm_sha256"] or info["frames"]!=len(args.data["frames"])):
             raise ValueError("Replay source mismatch")
-    stem = who.title()+("-Reference" if args.visual else "-Speech")
+    stem = who.title()+("-Calibration" if args.calibrated else "-Policy")
     output = args.destination/(stem+".mp4")
     cmd = [imageio_ffmpeg.get_ffmpeg_exe(),"-loglevel","error","-y","-f","rawvideo","-pix_fmt","rgb24",
            "-s",f"{SIZE[0]}x{SIZE[1]}","-framerate","25","-i","-","-i",str(args.clip.parent/"original.wav"),
@@ -74,7 +77,7 @@ def render(args,who):
            "-crf","16","-preset","veryfast","-c:a","aac","-b:a","160k","-movflags","+faststart",str(output)]
     with subprocess.Popen(cmd,stdin=subprocess.PIPE) as proc:
         for i in range(len(args.data["frames"])):
-            frame = panel(paths,args.data,i,who,args.visual)
+            frame = panel(paths,args.data,i,who,args.calibrated)
             if i in args.highlights:
                 frame.save(args.destination/f"{stem}-{i}.png")
             proc.stdin.write(frame.tobytes())
@@ -86,7 +89,7 @@ def render(args,who):
 
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--visual",action="store_true")
+    parser.add_argument("--calibrated",action="store_true")
     for key in ["clip","unity","baseline","final","destination"]:
         parser.add_argument(key,type=Path)
     args = parser.parse_args()
@@ -107,5 +110,5 @@ if __name__=="__main__":
         jobs = [pool.submit(render,args,who) for who in PEOPLE]
         for job in jobs:
             job.result()
-    if not args.visual:
+    if not args.calibrated:
         (args.destination/"speech.json").write_text(json.dumps(dict(turns=turns)))

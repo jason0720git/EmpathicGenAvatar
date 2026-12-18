@@ -12,14 +12,14 @@ import cv2
 import numpy as np
 
 from .live_controls import RigFrame
-from .speech_fit import perturb, project
+from .speech_fit import perturb, project, PROTOCOL
 from .main import (CacheStore, DittoRealtimeRuntime, DITTO_TURN_LEAD_FRAMES as LEAD,
                    DITTO_TURN_TAIL_FRAMES as TAIL, LiveTurn, MotionPlan, RealtimePcmTimeline,
                    RealtimeTurnMetrics, RenderIn, WorkerConfig, rig_controls)
 
 
 def control(row, names):
-    # Use the actual final CC4 weights, including blink and speech overlays.
+    # Expressive corners are outside the articulation channels in this SERA scene.
     w = dict(zip(names, row["weights"], strict=True))
 
     def pair(key):
@@ -45,23 +45,23 @@ def control(row, names):
 
 
 class Replay:
-    def __init__(self, data, profile, adjustments=None):
-        self.frames = [rig_controls(control(row, data["names"]), profile) for row in data["frames"]]
+    def __init__(self, data, profile, adjustments=None, *, without_policy=False):
+        self.frames = [rig_controls(RigFrame(cog=True) if without_policy else control(row, data["names"]), profile)
+                       for row in data["frames"]]
         self.used = set()
         if adjustments is not None:
             delta_track = adjustments["delta"]
             pose = adjustments["pose"]
-            offset = adjustments.get("offset",np.zeros_like(pose))
             closure = adjustments["closure"]
             n = len(self.frames)
             if (delta_track.shape!=(n,21,3) or pose.shape!=(n,3) or closure.shape!=(n,)
-                    or offset.shape!=pose.shape
-                    or not all(np.isfinite(v).all() for v in (delta_track,pose,closure,offset))):
+                    or np.any(delta_track[:, [6,12,14,17,19,20]])
+                    or not all(np.isfinite(v).all() for v in (delta_track,pose,closure))):
                 raise ValueError("Invalid residual track")
-            for kw, delta, angles, change, trim in zip(self.frames, delta_track, pose, closure, offset):
+            for kw, delta, angles, change in zip(self.frames, delta_track, pose, closure):
                 kw["delta_exp"] = kw["delta_exp"] + delta.astype(np.float32).reshape(1,63)
-                for axis,value,shift in zip(("pitch","yaw","roll"),angles,trim):
-                    kw["delta_"+axis] = kw["delta_"+axis]*float(value)+float(shift)
+                for axis,value in zip(("pitch","yaw","roll"),angles):
+                    kw["delta_"+axis] = kw["delta_"+axis]*float(value)
                 kw["closure"] = float(np.clip(kw["closure"]*change,0,1))
 
     def wait_for_frame(self, ms):
@@ -77,6 +77,8 @@ class Replay:
 async def run(args):
     path = args.source.resolve()
     data = json.loads((path/"clip.json").read_text())
+    if data.get("protocol") != PROTOCOL:
+        raise ValueError("Prepare a nonverbal clip first")
     count = len(data["frames"])
     if [r["time_ms"] for r in data["frames"]] != list(range(0,count*40,40)):
         raise ValueError("Non-contiguous controls")
@@ -103,12 +105,12 @@ async def run(args):
         residual = None
         if args.residual:
             with np.load(args.residual/f"{who}.npz") as saved:
-                if str(saved["clip"])!=hashlib.sha256((path/"clip.json").read_bytes()).hexdigest():
+                if str(saved["protocol"]) != PROTOCOL or str(saved["clip"])!=hashlib.sha256((path/"clip.json").read_bytes()).hexdigest():
                     raise ValueError("Profile is for a different sequence")
                 residual = dict(saved)
         if args.probe:
             residual = dict(delta=project(perturb(count)),pose=np.ones((count,3)),closure=np.ones(count))
-        replay = Replay(data, profile, residual)
+        replay = Replay(data, profile, residual, without_policy=args.without_policy)
         turn = LiveTurn(asyncio.Queue(1),audio,asyncio.current_task(),packets=asyncio.Queue(),
                         playback_started=asyncio.Event(),websocket_connected=asyncio.Event(),controls=replay)
         turn.websocket_connected.set()
@@ -140,7 +142,8 @@ async def run(args):
                 seen.append(i)
         if received!=pcm or seen!=list(range(count)) or replay.used!=set(seen):
             raise ValueError(f" incomplete {who} {len(received)} bytes {len(seen)} frames {len(replay.used)} controls")
-        receipt = dict(frames=count, pcm_sha256=hashlib.sha256(received).hexdigest(),
+        variant = "off" if args.without_policy else "probe" if args.probe else "fit" if args.residual else "on"
+        receipt = dict(variant=variant, protocol=PROTOCOL, frames=count, pcm_sha256=hashlib.sha256(received).hexdigest(),
                        clip_sha256=hashlib.sha256((path/"clip.json").read_bytes()).hexdigest(),
                        profile=profile.summary(), protection=renderer._load_sdk().motion_stitch.protection_stats)
         (output/"receipt.json").write_text(json.dumps(receipt))
@@ -154,6 +157,7 @@ if __name__=="__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--residual",type=Path)
     mode.add_argument("--probe",action="store_true")
+    mode.add_argument("--without-policy",action="store_true")
     parser.add_argument("--avatars",nargs="+",choices=["nala","seoyeon","doyun","hana"],
                         default=["nala","seoyeon","doyun","hana"])
     asyncio.run(run(parser.parse_args()))

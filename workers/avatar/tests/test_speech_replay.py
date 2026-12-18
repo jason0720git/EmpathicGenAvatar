@@ -5,7 +5,6 @@ import pytest
 
 from app.cog_calibration import Calibration
 from app.speech_fit import apply, fit, project, perturb, export_profile, reuse_profile
-from app.speech_visual import refine
 from app.speech_metrics import metrics, masks
 from app.speech_replay import control, Replay, LEAD
 
@@ -37,6 +36,13 @@ def test_preserve_rendered_weights_angles_and_clocks():
     assert first["closure"]==0 and first["pose_lock"]==1
     assert replay.apply({},40*(LEAD+8),1)["closure"]==pytest.approx(.75)
     assert replay.used=={0,8}
+    off = Replay(data,p,without_policy=True)
+    assert all(not np.any(t["delta_exp"]) and t["closure"]==t["delta_roll"]==0 for t in off.frames)
+    n = len(data["frames"])
+    residual = dict(delta=np.zeros((n,21,3)), pose=np.ones((n,3)), closure=np.ones(n))
+    residual["delta"][1,14,1] = .01
+    with pytest.raises(ValueError, match="residual"):
+        Replay(data,p,residual)
     assert first["preserve_speech_lips"] and first["allow_smile_corners"]
     assert not project(perturb(25))[:,[6,12,17,19]].any()
     bad = copy.deepcopy(data["frames"][0])
@@ -53,7 +59,7 @@ def test_holdout_pixels_cannot_change_the_profile_or_replayed_targets(tmp_path):
     baseline = ref.copy()
     baseline[:,129:131] += np.linspace(0,.05,125)[:,None]
     pilot = baseline[:66].copy()
-    pilot[:,129] += perturb(66)[:,5]*.01
+    pilot[:,43] += perturb(66)[:,0]*.01
     params = fit(data,ref,baseline,pilot,[baseline,baseline])
     edited = ref.copy()
     edited[75:] += .123
@@ -67,12 +73,25 @@ def test_holdout_pixels_cannot_change_the_profile_or_replayed_targets(tmp_path):
     for k in first:
         np.testing.assert_array_equal(first[k],second[k])
         np.testing.assert_array_equal(first[k],reused[k])
-    matched = refine(data,ref,baseline,pilot,baseline,first)
-    assert np.abs(matched["delta"]).max()<=.011001
-    assert not matched["delta"][:,[6,12,17,19]].any()
-    assert matched["offset"].shape==(125,3)
+    # Arbitrary changes to articulation controls and mouth measurements cannot
+    # affect the calibrated track or its metrics.
+    oral = copy.deepcopy(data)
+    for item in oral["frames"]:
+        for j,name in enumerate(oral["names"]):
+            if name.startswith(("Jaw_", "Mouth_Close", "Mouth_Press","Mouth_Funnel","Mouth_Pucker","Mouth_Stretch")):
+                item["weights"][j] = 91
+    edited = ref.copy()
+    edited[:,124:126] = 55
+    edited[:,129:] = -45
+    variant = fit(oral,edited,baseline,pilot,[baseline,baseline])
+    for a,b in zip(params,variant):
+        np.testing.assert_array_equal(a,b)
+    np.testing.assert_array_equal(apply(oral,variant,baseline)["delta"],first["delta"])
+    assert not first["delta"][:,[6,12,14,17,19,20]].any()
+    assert control(oral["frames"][1],oral["names"]) == control(data["frames"][1],data["names"])
     with pytest.raises(ValueError,match="training turns"):
         fit(data,ref,baseline,baseline[:80],[baseline])
-    assert metrics(data,ref,baseline,"test")["corner"][0]>0
-    assert metrics(data,ref,ref,"fit")["corner"][0]==0
+    scores = metrics(data,ref,baseline,"test")
+    assert set(scores) == {"brow","lift","lid","blink","yaw","pitch","roll"}
+    assert all(mae==0 for mae,_ in scores.values())
     assert not np.any(masks(data,"fit")[1]&masks(data,"test")[1])
