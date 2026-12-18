@@ -1425,6 +1425,7 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
       </section>
       {wavTest ? <aside className="wav-test-panel">
         <h3>WAV 표정 테스트</h3>
+        {avatar.id === 'demo-seoyeon' && <a href="/gv06/index.html" target="_blank" rel="noreferrer">⑥ 실사 전신 영상 비교 ↗</a>}
         {wavRig&&<><p>SERA 제어실에서 조절한 얼굴·눈·머리 값을 매 발화에 적용합니다. 자동 머리 움직임은 꺼지고 입 모양은 계속 음성을 따릅니다.</p>
           <button disabled={state!=='ready'} className="secondary-button" onClick={clearRig}>기본 감정 선택으로 복귀</button></>}
         <p className="wav-filename">marin_gpt-4o-mini-tts_1x_2026-09-18T04_03_21-696Z.wav</p>
