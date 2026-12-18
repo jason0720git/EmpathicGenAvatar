@@ -1,5 +1,19 @@
 .rig-studio { display:grid; grid-template-columns:minmax(0,1fr) clamp(342px,29vw,456px); gap:28px; max-width:1590px; margin:auto; align-items:start; }
 .rig-stage { min-width:0; }
+.test-toolbar .rig-method { max-width:100%; border-color:#5d5189; color:#e2d8ff; }
+.cog-comparison { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; margin-bottom:10px; background:#172642; border-radius:10px; }
+.cog-comparison strong { color:#a0eddf; font-size:15px; }
+.cog-comparison small { display:block; margin-top:4px; color:#b9c8eb; }
+.rig-gains { margin-bottom:12px; font-variant-numeric:tabular-nums; }
+.cog-comparison > div { margin-right:auto; }
+.rig-review { width:min(95vw,1500px); color:#edf1ff; border:1px solid #40547d; background:#0e1526; border-radius:16px; padding:16px; }
+.rig-review::backdrop { background:#040818dc; }
+.rig-review video { display:block; width:100%; max-height:68vh; margin:10px auto; }
+.rig-review header,.rig-review footer { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.rig-review h2 { margin-right:auto; }
+.rig-review select { color:inherit; background:#172642; padding:8px; border:1px solid #425474; border-radius:7px; max-width:100%; }
+.rig-review footer small { margin-left:auto; color:#b9c8eb; }
+.rig-review footer span { font-variant-numeric:tabular-nums; color:#a0eddf; }
 .rig-studio h2,.rig-studio h3 { margin:0; font-weight:650; letter-spacing:-.02em; }
 .rig-studio h2 { font-size:20px; }
 .rig-studio h3 { font-size:15px; margin-bottom:9px; }

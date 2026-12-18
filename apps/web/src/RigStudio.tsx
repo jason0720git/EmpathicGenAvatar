@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
 import {Download, RotateCcw, ScanEye} from 'lucide-react'
 import type {Avatar} from './types'
+import {RigReview} from './RigReview'
 import './rig-studio.css'
 
 const actions = {
@@ -63,26 +64,29 @@ export function gestureFrames(base:RigTarget, kind:'blink'|'nod') {
   })
 }
 
-async function preview(id:string, target:RigTarget, signal:AbortSignal) {
+type Calibration = {version:string; gaze:number[]; head:number[][]; blink:number[]}
+async function preview(id:string, target:RigTarget, signal:AbortSignal, cog=false) {
   // A shared SDK can be temporarily occupied by a speaking turn or idle preparation.
   for(let retry=0;retry<60;retry++){
     const r=await fetch('/api/avatars/'+encodeURIComponent(id)+'/rig',{
-      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(target),signal,
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cog?{...target,cog:true}:target),signal,
     })
     if (r.status===409){await wait(500);continue}
+    if(cog&&r.status===422)throw new Error('이 얼굴의 눈과 눈썹을 측정하지 못했습니다. 다른 인물이나 기존 Ditto를 선택하세요.')
     if(!r.ok) throw new Error('렌더링에 실패했습니다. Ditto TRT10 워커를 확인하세요.')
     const url=URL.createObjectURL(await r.blob())
     try {
       const image=new Image()
       image.src=url
       await image.decode()
-      return image
+      const info=r.headers.get('X-Sera-Calibration')
+      return {image, info: info ? JSON.parse(info) as Calibration : undefined}
     } finally {URL.revokeObjectURL(url)}
   }
   throw new Error('GPU 사용 중입니다. 발화나 대기 영상 생성이 끝나면 다시 시도하세요.')
 }
 
-export function RigStudio({avatar,initial,onWav}:{avatar:Avatar;initial:RigTarget;onWav:(value:RigTarget)=>void}) {
+export function RigStudio({avatar,initial,onWav,cog=false}:{cog?:boolean;avatar:Avatar;initial:RigTarget;onWav:(value:RigTarget)=>void}) {
   const [target,setTarget]=useState(initial)
   const [gesture,setGesture]=useState<'blink'|'nod'|null>(null)
   const [zoom,setZoom]=useState(false)
@@ -91,6 +95,9 @@ export function RigStudio({avatar,initial,onWav}:{avatar:Avatar;initial:RigTarge
   const [retry,setRetry]=useState(0)
   const [resets,setResets]=useState(0)
   const baseline=useRef<HTMLCanvasElement>(null),current=useRef<HTMLCanvasElement>(null)
+  const [compare,setCompare]=useState(true)
+  const [profile,setProfile]=useState<Calibration>()
+  const paired=cog&&compare
   const hasBase=useRef(false)
   useEffect(()=>{
     const controller=new AbortController(),signal=controller.signal
@@ -98,19 +105,33 @@ export function RigStudio({avatar,initial,onWav}:{avatar:Avatar;initial:RigTarge
       if (!signal.aborted)canvas?.getContext('2d')?.drawImage(image,0,0,512,512)
     }
     async function run(){
-      setError('');setStatus('생성 중')
-      if(!hasBase.current){
+      setError('');setStatus(cog&&!profile?'인물별 자동 보정 중':'생성 중')
+      if(!paired&&!hasBase.current){
         const base=await preview(avatar.id,rest,signal)
         if(signal.aborted)return
-        draw(baseline.current,base)
+        draw(baseline.current,base.image)
         hasBase.current=true
+      }
+      async function render(value:RigTarget){
+        const before=paired ? await preview(avatar.id,value,signal) : undefined
+        const after=await preview(avatar.id,value,signal,cog)
+        return {before,after}
+      }
+      function show(pair:Awaited<ReturnType<typeof render>>){
+        if(signal.aborted)return
+        if(pair.before){
+          draw(baseline.current,pair.before.image)
+          hasBase.current=false
+        }
+        draw(current.current,pair.after.image)
+        if(pair.after.info)setProfile(pair.after.info)
       }
       if(gesture){
         const frames=[]
         for(const [i,frame] of gestureFrames(target,gesture).entries()){
           if(signal.aborted)return
           setStatus('동작 준비 중 · '+(i+1))
-          frames.push(await preview(avatar.id,frame,signal))
+          frames.push(await render(frame))
         }
         if(signal.aborted)return
         setStatus('재생 중')
@@ -118,21 +139,21 @@ export function RigStudio({avatar,initial,onWav}:{avatar:Avatar;initial:RigTarge
         for(const [i,image] of frames.entries()){
           await wait(Math.max(0,start+i*40-performance.now()))
           if(signal.aborted)return
-          draw(current.current,image)
+          show(image)
         }
         setGesture(null)
       }else{
-        draw(current.current,await preview(avatar.id,target,signal))
+        show(await render(target))
         if(!signal.aborted)setStatus('반영 완료')
       }
     }
     const timer=setTimeout(()=>{void run().catch(e=>{if(!signal.aborted){setStatus('다시 시도');setError(e.message)}})},60)
     return ()=>{controller.abort();clearTimeout(timer)}
-  },[avatar.id,target,gesture,retry])
+  },[avatar.id,target,gesture,retry,cog,paired])
   const update=(patch:Partial<RigTarget>)=>{setStatus('생성 중');setGesture(null);setTarget({...target,...patch})}
   const save=()=>{
     const link=document.createElement('a')
-    link.download=avatar.id+'-sera.png'
+    link.download=avatar.id+(cog?'-cog.png':'-sera.png')
     link.href=current.current!.toDataURL('image/png')
     link.click()
   }
@@ -142,9 +163,14 @@ export function RigStudio({avatar,initial,onWav}:{avatar:Avatar;initial:RigTarge
         <button type="button" aria-pressed={zoom} onClick={()=>setZoom(!zoom)}><ScanEye size={16}/>눈 확대</button>
         <button type="button" disabled={status!=='반영 완료'} onClick={save}><Download size={15}/>캡처</button>
       </div>
+      {cog&&<div className="cog-comparison">
+        <div><strong>CogPortrait 방식</strong><small>62개 눈·눈썹 기준점으로 인물별 움직임 보정</small></div>
+        <RigReview/>
+        <button aria-pressed={paired} onClick={()=>setCompare(!compare)}>{paired?'중립 얼굴과 비교':'기존 Ditto와 비교'}</button>
+      </div>}
       <div className={'rig-pair'+(zoom?' rig-zoom':'')}>
-        <figure><canvas width="512" height="512" ref={baseline} aria-label="기준 얼굴"/><figcaption>기준 얼굴</figcaption></figure>
-        <figure><canvas width="512" height="512" ref={current} aria-label="SERA 제어 결과"/><figcaption>SERA 제어 결과</figcaption></figure>
+        <figure><canvas width="512" height="512" ref={baseline} aria-label="기준 얼굴"/><figcaption>{paired?'기존 Ditto · 동일 입력':'기준 얼굴'}</figcaption></figure>
+        <figure><canvas width="512" height="512" ref={current} aria-label="SERA 제어 결과"/><figcaption>{cog?'CogPortrait 방식 · 보정 후':'SERA 제어 결과'}</figcaption></figure>
       </div>
       {error&&<p role="alert">{error} <button onClick={()=>setRetry(retry+1)}>다시 시도</button></p>}
       <div className="rig-actions">
@@ -166,7 +192,13 @@ export function RigStudio({avatar,initial,onWav}:{avatar:Avatar;initial:RigTarge
         </section>
       </div>
       <p>사진 한 장에서 음성 없이 생성한 두 프레임입니다. 각도는 입력값이며, 인물에 따라 여러 부위가 함께 움직일 수 있습니다.</p>
-      <details><summary>제어값 JSON 보기</summary><pre>{JSON.stringify(target,null,2)}</pre></details>
+      {cog&&profile&&<details className="rig-gains"><summary>인물별 보정 계수 보기</summary>
+        <p>최초 32회 측정 · 워커 메모리에 보관 · {profile.version}</p>
+        <p>시선 배율 (왼쪽 / 오른쪽 / 아래 / 위) {profile.gaze.map(n=>n.toFixed(2)).join(' / ')}</p>
+        <p>고개 배율 (좌우 / 상하 / 기울기) {profile.head.map(row=>row.map(n=>n.toFixed(2)).join(' · ')).join(' / ')}</p>
+        <p>눈 감기 입력 0~1에 대응하는 값 {profile.blink.map(n=>n.toFixed(2)).join(' → ')}</p>
+      </details>}
+      <details><summary>제어값 JSON 보기</summary><pre>{JSON.stringify(cog?{...target,cog:true}:target,null,2)}</pre></details>
     </div>
     <aside><h2>SERA 시범 표정</h2><MuscleEditor key={resets} muscles={target.muscles} change={muscles=>update({muscles})}/></aside>
   </div>

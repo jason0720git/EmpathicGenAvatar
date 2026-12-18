@@ -53,6 +53,7 @@ class TurnIn(BaseModel):
     observation_window_ms: int = Field(default=3000,ge=200,le=120000)
     observation_speaking: bool = False
     observation_end_age_ms: int = Field(default=0,ge=0,le=5000)
+    cog: bool = False
     expression_render_mode: ExpressionRenderMode = "speech_safe"
     text: str = Field(min_length=1, max_length=4_000)
     client_turn_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -139,6 +140,7 @@ class MotionPlan(BaseModel):
     # Manual button turns use this bounded high-contrast preset so evaluators
     # can verify each affect without changing automatic conversation behavior.
     expression_test: bool = False
+    cog: bool = False
     expression_render_mode: ExpressionRenderMode = "speech_safe"
     head: HeadPose = Field(default_factory=HeadPose)
     temporal_policy: Literal["steady", "sobia", "sera"] = "steady"

@@ -3,15 +3,17 @@ const {chromium} = require('playwright')
 const fs = require('node:fs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
+const cog = process.env.RIG_METHOD === 'cog'
 const output = path.resolve(process.env.RIG_OUTPUT || 'artifacts/ditto-rig-browser')
 fs.mkdirSync(output,{recursive:true})
 
 ;(async()=>{
   const browser=await chromium.launch({channel:'chrome',headless:true,args:['--autoplay-policy=no-user-gesture-required']})
   const page=await browser.newPage({viewport:{width:1440,height:950}})
-  const errors=[],sent=[],events=[],timing=[]
+  const errors=[],sent=[],events=[],timing=[],turns=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('request',r=>{
+    if(r.method()==='POST'&&r.url().endsWith('/turns'))turns.push(Boolean(r.postDataJSON()?.cog))
     if(r.method()==='POST'&&r.url().includes('/api/telemetry/turn'))timing.push(r.postDataJSON())
   })
   await page.addInitScript(()=>{
@@ -39,8 +41,29 @@ fs.mkdirSync(output,{recursive:true})
     await ready()
   }
   try{
-    await page.goto((process.env.TEST_URL||'http://localhost:4173')+'/?mode=rig')
+    await page.goto((process.env.TEST_URL||'http://localhost:4173')+'/?mode=rig'+(cog?'&rig=cog':''))
     await ready()
+    if(cog){
+      await page.getByText('인물별 보정 계수 보기',{exact:true}).waitFor()
+      await page.getByText('기존 Ditto · 동일 입력',{exact:true}).waitFor()
+      if (process.env.RIG_REVIEW === '1') {
+        await button('Unity 비교 영상').click()
+        const modal=page.getByRole('dialog')
+        for (const clip of ['Nala-SERA-Ditto','Nala-Combined','Seoyeon-Combined','Doyun-Combined','Hana-Combined']){
+          await modal.getByRole('combobox').selectOption(clip)
+          await page.waitForFunction(key=>{
+            const video=document.querySelector('dialog video')
+            return video.currentSrc.endsWith(key+'.mp4') && video.readyState>=2
+          },clip)
+          await button('다음 프레임').click()
+          await page.waitForFunction(()=>document.querySelector('dialog video').currentTime>=.04)
+          await button('이전 프레임').click()
+          await page.waitForFunction(()=>document.querySelector('dialog video').currentTime<.04)
+        }
+        await shot('review')
+        await button('닫기').click()
+      }
+    }
     await button('기쁨').click()
     await ready()
     await shot('joy')
@@ -93,6 +116,7 @@ fs.mkdirSync(output,{recursive:true})
       if(c.pts>=0&&frame)c.displayMs=Math.round(frame.at-c.at)
     }
     fs.writeFileSync(path.join(output,'commands.json'),JSON.stringify(commands))
+    assert.deepEqual(turns,[cog])
     assert(sent[0]?.lock_head)
     assert(sent[0]?.muscles?.mouth_smile>0 && sent[0]?.gaze?.x===-1)
     assert(sent.length>=5 && sent.every(c=>events.some(e=>e.type==='control.applied'&&e.seq===c.seq)))

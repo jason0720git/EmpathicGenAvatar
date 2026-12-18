@@ -78,7 +78,7 @@ def direct_gaze(x: float, y: float) -> np.ndarray:
     return d
 
 
-def sera_face(stance: str, expression: str, intensity: float, age: float, energy: float) -> np.ndarray:
+def sera_face(stance: str, expression: str, intensity: float, age: float, energy: float, encode=face_delta) -> np.ndarray:
     """Companion display with separate brow, cheek and corner attack times."""
     def ease(start, end):
         t = min(1., max(0., (age-start)/(end-start)))
@@ -116,7 +116,7 @@ def sera_face(stance: str, expression: str, intensity: float, age: float, energy
                'surprise':'SharedSurprise', 'disgust':'SharedDisgust'}.get(expression)
         face = POSES[key] if key else Muscles(mouth_dimple=.40, brow_compress=.22)
         intensity *= ease(0, .32)*(1-.44*ease(.7, 1.6)*(1-.75*energy))
-    return face_delta(face)*intensity
+    return encode(face)*intensity
 
 
 def blink_weight(frame: int, duration: int = 6) -> float:

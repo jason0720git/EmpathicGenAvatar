@@ -174,19 +174,33 @@ it('defaults the simplified homepage to WAV + TRT10 and skips caption/API conver
   expect([...host.querySelectorAll('button')].some(button=>button.textContent==='Auto · 얼굴 표정 테스트')).toBe(true)
   vi.mocked(api.turnCaption).mockClear()
   await act(async()=>host.querySelector<HTMLButtonElement>('.wav-test-panel .primary-button')!.click())
-  expect(api.sendTurn).toHaveBeenLastCalledWith('s','고정 WAV 표정 테스트',{emotion:'neutral',intensity:1},expect.any(String),'speech_safe',{use_observation:false,observation_window_ms:3000,observation_speaking:false,observation_end_age_ms:0},undefined)
+  expect(api.sendTurn).toHaveBeenLastCalledWith('s','고정 WAV 표정 테스트',{emotion:'neutral',intensity:1},expect.any(String),'speech_safe',{use_observation:false,observation_window_ms:3000,observation_speaking:false,observation_end_age_ms:0},undefined,false)
   expect(api.turnCaption).not.toHaveBeenCalled()
   await act(async()=>{ socket.onopen?.(); packet(3,0) })
   clock=2
   await act(async()=>vi.advanceTimersByTimeAsync(250))
   await act(async()=>[...host.querySelectorAll<HTMLButtonElement>('button')].find(button=>button.textContent==='Auto · 얼굴 표정 테스트')!.click())
   await act(async()=>host.querySelector<HTMLButtonElement>('.wav-test-panel .primary-button')!.click())
-  expect(api.sendTurn).toHaveBeenLastCalledWith('s','고정 WAV 표정 테스트',undefined,expect.any(String),'speech_safe',expect.any(Object),undefined)
+  expect(api.sendTurn).toHaveBeenLastCalledWith('s','고정 WAV 표정 테스트',undefined,expect.any(String),'speech_safe',expect.any(Object),undefined,false)
   await act(async()=>[...host.querySelectorAll<HTMLButtonElement>('.test-modes button')].find(button=>button.textContent==='Realtime 대화')!.click())
   expect(api.createSession).toHaveBeenLastCalledWith('demo-seoyeon','ditto_realtime_trt10',expect.any(String),'realtime')
   expect(host.querySelector('.composer')).not.toBeNull()
 })
 
+
+it('keeps calibrated idle and speech on the same explicit control branch', async()=>{
+  vi.mocked(api.avatars).mockResolvedValue([
+    {id:'demo-seoyeon',name:'Seoyeon',persona:'test',voice:'marin',status:'ready',created_at:'',engine:'remote'},
+  ])
+  await act(async()=>root.render(<App/>))
+  const select=host.querySelector<HTMLSelectElement>('[aria-label="동작 제어 방식"]')!
+  expect(select.value).toBe('classic')
+  await act(async()=>{select.value='cog';select.dispatchEvent(new Event('change',{bubbles:true}))})
+  expect(api.prepareIdle).toHaveBeenLastCalledWith('demo-seoyeon',true)
+  expect(host.querySelector('.idle-avatar-video')!.getAttribute('data-source')).toContain('cog=true')
+  await act(async()=>host.querySelector<HTMLButtonElement>('.wav-test-panel .primary-button')!.click())
+  expect(vi.mocked(api.sendTurn).mock.calls.at(-1)?.[7]).toBe(true)
+})
 
 it('selects listening playback and sends gaze separately from affect', async () => {
   const preview = [...host.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent==='경청 미리보기')!
@@ -196,7 +210,7 @@ it('selects listening playback and sends gaze separately from affect', async () 
   await act(async()=>{ select.value='avert_return';select.dispatchEvent(new Event('change',{bubbles:true})) })
   await send()
   expect(api.sendTurn).toHaveBeenLastCalledWith('s','테스트',undefined,expect.any(String),'speech_safe',expect.any(Object),
-    {mode:'pupil',pattern:'avert_return',x:.65,y:-.15})
+    {mode:'pupil',pattern:'avert_return',x:.65,y:-.15},false)
   expect(host.querySelector('.idle-avatar-video')!.getAttribute('data-source')).toContain('/idle/2/')
 })
 

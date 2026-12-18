@@ -28,6 +28,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from .live_controls import LiveControlState, RigFrame
+from .cog_calibration import Calibration, calibrate, VERSION as COG_VERSION
 from .sera_rig import Muscles, POSES, blink_track, direct_gaze, face_delta, nod_pitch, sera_face
 
 
@@ -47,6 +48,7 @@ class RigIn(BaseModel):
 class IdleIn(PrepareIn):
     """One-shot full-frame idle-loop preparation for an approved avatar."""
 
+    cog: bool = False
     variants: int = Field(default=6, ge=1, le=6)
 
 
@@ -89,6 +91,7 @@ class MotionPlan(BaseModel):
     intensity: float = Field(default=0.35, ge=0, le=1)
     expression_test: bool = False
     expression_render_mode: Literal["off", "native", "legacy", "speech_safe"] = "speech_safe"
+    cog: bool = False
     temporal_policy: Literal["steady", "sobia", "sera"] = "steady"
     stance: Literal["plain", "comfort", "steady", "encourage", "celebrate", "surprise"] | None = None
     head: HeadPose = Field(default_factory=HeadPose)
@@ -203,6 +206,7 @@ class BlinkAwareMotionStitch:
         self.rest_mouth_gain = float(np.clip(rest_mouth_gain, 0, 2))
         self.boundary_timeline = None
         self.boundary_preroll = 0
+        self.calibration = None
         self.speech_timeline = None
         self.speech_stance = None
         self.speech_face = np.zeros((21, 3), np.float32)
@@ -217,6 +221,7 @@ class BlinkAwareMotionStitch:
 
     def setup(self, *args, **kwargs):
         self.boundary_timeline = None
+        self.calibration = None
         self.speech_timeline = None
         self.speech_stance = None
         self.speech_face = np.zeros((21, 3), np.float32)
@@ -258,7 +263,8 @@ class BlinkAwareMotionStitch:
             if self.speech_stance:
                 if rms is not None:
                     self.speech_face = sera_face(self.speech_stance, self.speech_expression,
-                                                 self.speech_intensity, elapsed, energy)
+                                                 self.speech_intensity, elapsed, energy,
+                                                 self.calibration.face if self.calibration else face_delta)
                 else:
                     self.speech_face *= self.speech_timeline.boundary_weight(frame)
                 # Report actual rendered control samples separately from the
@@ -303,6 +309,8 @@ class BlinkAwareMotionStitch:
             self.live_controls.wait_for_frame(live_frame*40)
             boundary_weight = self.live_timeline.boundary_weight(live_frame) if self.live_timeline is not None else 1
             kwargs = self.live_controls.apply(kwargs, live_frame*40, boundary_weight)
+        if self.calibration:
+            self.calibration.adjust(kwargs)
         # Attenuate the audio driver's pose before the source-relative mix.
         # Explicit offsets, nod timing and articulation are still applied.
         lock = kwargs.pop('pose_lock', 0)
@@ -469,7 +477,7 @@ def gaze_aversion_weight(seconds: float, start: float = 2.0) -> float:
     return float(phase * phase * (3 - 2 * phase))
 
 
-def build_ditto_ctrl_info(plan: MotionPlan, frame_count: int, fps: int = 25, frame_offset: int = 0, hold_expression_end: bool = False) -> dict[int, dict[str, float | np.ndarray]]:
+def build_ditto_ctrl_info(plan: MotionPlan, frame_count: int, fps: int = 25, frame_offset: int = 0, hold_expression_end: bool = False, profile: Calibration | None = None) -> dict[int, dict[str, float | np.ndarray]]:
     """Convert safe turn-level controls into Ditto's documented frame controls.
 
     Legacy head cues remain the default. Opt-in pupil intent is independent
@@ -504,6 +512,11 @@ def build_ditto_ctrl_info(plan: MotionPlan, frame_count: int, fps: int = 25, fra
             control["preserve_speech_lips"] = True
             if plan.expression == "happy" and plan.intensity > 0:
                 control["allow_smile_corners"] = True
+    if profile and plan.expression_render_mode == "speech_safe" and plan.expression != "neutral":
+        template = sera_face("demo", plan.expression, 1., 1., 0., profile.face).reshape(1,63)
+        for control in controls.values():
+            control["rig_face"] = True
+            control["allow_smile_corners"] = True
     if plan.temporal_policy == "sera" and plan.stance and plan.expression_render_mode == "speech_safe":
         # Dynamic face coefficients are filled at stitch time from actual PCM.
         template[:] = 0
@@ -522,8 +535,8 @@ def build_ditto_ctrl_info(plan: MotionPlan, frame_count: int, fps: int = 25, fra
                 seconds = visible_frame / fps
                 residual *= 0.85 + 0.15 * np.exp(-max(0.0, seconds - 0.5) / 0.7)
             controls[frame]["delta_exp"] = residual
-    gaze_delta = (direct_gaze(plan.gaze.x, plan.gaze.y).reshape(1, 63)
-                  if plan.temporal_policy == 'sera' and plan.gaze.mode == 'pupil'
+    gaze_delta = ((profile.gaze if profile else direct_gaze)(plan.gaze.x, plan.gaze.y).reshape(1, 63)
+                  if (profile or plan.temporal_policy == 'sera') and plan.gaze.mode == 'pupil'
                   else pupil_gaze_delta(plan.gaze))
     if np.any(gaze_delta):
         ramp_frames = max(2, round(.24 * fps))
@@ -536,7 +549,7 @@ def build_ditto_ctrl_info(plan: MotionPlan, frame_count: int, fps: int = 25, fra
                 # Skip rather than truncate an event when known audio is short.
                 weight *= gaze_aversion_weight((frame-frame_offset) / fps) if frame_count / fps >= 3.64 else 0.0
             controls[frame]["delta_exp"] = controls[frame].get("delta_exp", 0) + gaze_delta * weight
-    if plan.temporal_policy == "sera":
+    if profile or plan.temporal_policy == "sera":
         for i, closure in enumerate(blink_track(frame_count)):
             control = controls[i + frame_offset]
             control["closure"] = float(closure)
@@ -616,7 +629,7 @@ def record_ditto_affect_diagnostic(data_root: Path, payload: dict[str, object]) 
         print(f"Ditto affect diagnostic write failed: {error}", flush=True)
 
 
-def live_target_controls(base: MotionPlan, patch: dict) -> dict:
+def live_target_controls(base: MotionPlan, patch: dict, profile: Calibration | None = None) -> dict:
     """Compile only owned channels; keep Audio2Motion conditioning unchanged."""
     target = {}
     if 'expression' in patch or 'intensity' in patch:
@@ -627,11 +640,13 @@ def live_target_controls(base: MotionPlan, patch: dict) -> dict:
             'gaze':GazeIntent(mode='pupil'),
             'head':HeadPose(),'nod':None,
         })
-        control = build_ditto_ctrl_info(plan,50,hold_expression_end=True)[25]
+        control = build_ditto_ctrl_info(plan,50,hold_expression_end=True,profile=profile)[25]
         target['face'] = np.asarray(control.get('delta_exp',np.zeros((1,63))),dtype=np.float32).reshape(21,3)
         target['expression'] = plan.expression
+        if profile:
+            target['muscles'] = True
     if 'muscles' in patch:
-        target['face'] = face_delta(Muscles.model_validate(patch['muscles']))
+        target['face'] = (profile.face if profile else face_delta)(Muscles.model_validate(patch['muscles']))
         target['muscles'] = True
     if 'lock_head' in patch:
         target['lock_head'] = patch['lock_head']
@@ -640,13 +655,16 @@ def live_target_controls(base: MotionPlan, patch: dict) -> dict:
     if 'closure' in patch:
         target['closure'] = patch['closure']
     if 'gaze' in patch:
-        target['gaze'] = direct_gaze(**patch['gaze'])
+        target['gaze'] = (profile.gaze if profile else direct_gaze)(**patch['gaze'])
     if 'head' in patch:
         target['head'] = np.array([patch['head'][key] for key in ('yaw_deg','pitch_deg','roll_deg')],np.float32)
     return target
 
 
-def rig_controls(target: RigFrame) -> dict:
+def rig_controls(target: RigFrame, profile: Calibration | None = None) -> dict:
+    if profile:
+        return dict(profile.compile_frame(target), preserve_speech_lips=True,
+                    allow_smile_corners=True, independent_gaze=True, rig_face=True)
     compiled = live_target_controls(MotionPlan(), target.model_dump())
     yaw, pitch, roll = compiled['head'].tolist()
     return dict(delta_exp=(compiled['face'] + compiled['gaze']).reshape(1, 63),
@@ -665,13 +683,18 @@ def render_rig(sdk, source, controls: dict) -> np.ndarray:
     return sdk.decode_f3d(sdk.warp_f3d(source['f_s_lst'][0], xs, xd)).astype(np.uint8)
 
 
-def build_idle_ctrl_info(variant: int, frame_count: int, frame_offset: int = 0) -> dict[int, dict[str, float | np.ndarray]]:
+def build_idle_ctrl_info(variant: int, frame_count: int, frame_offset: int = 0, profile: Calibration | None = None) -> dict[int, dict[str, float | np.ndarray]]:
     """A conservative, seamless idle trajectory in Ditto's pose space.
 
     The paths return to their start position so browser-side looping does not
     create a pose jump. Mouth movement remains audio-driven and therefore
     stays closed for the silent idle signal.
     """
+    def look(x, y):
+        if profile:
+            return profile.gaze(x, y).reshape(1,63)
+        return pupil_gaze_delta(GazeIntent(mode="pupil", x=x, y=y))
+
     if variant in (3, 4, 5):
         controls = {}
         for frame in range(frame_count + frame_offset):
@@ -681,7 +704,7 @@ def build_idle_ctrl_info(variant: int, frame_count: int, frame_offset: int = 0) 
                 pitch = nod_pitch(t-.4, 2.5, .25)
             if variant == 5:
                 pitch = nod_pitch(t-.4, 5, .4) + nod_pitch(t-.86, 5*.82, .4)
-            gaze = pupil_gaze_delta(GazeIntent(mode="pupil",x=.45,y=-.1)) * (gaze_aversion_weight(t,.4) if variant == 4 else 0)
+            gaze = look(.45,-.1) * (gaze_aversion_weight(t,.4) if variant == 4 else 0)
             edge = float(np.clip(min((frame-frame_offset)/8,(frame_count-1-(frame-frame_offset))/8),0,1))
             controls[frame] = {"delta_pitch":float(pitch), "delta_yaw":0., "delta_roll":0.,
                                "delta_exp":gaze, "preserve_speech_lips":True,
@@ -706,7 +729,7 @@ def build_idle_ctrl_info(variant: int, frame_count: int, frame_offset: int = 0) 
                 nod_phase = (seconds-start) / .72
                 if 0 < nod_phase < 1:
                     pitch += amplitude * np.sin(np.pi * nod_phase) ** 2
-            gaze_delta = pupil_gaze_delta(GazeIntent(mode="pupil", x=.55, y=-.15)) * gaze_aversion_weight(seconds, start=5.0)
+            gaze_delta = look(.55,-.15) * gaze_aversion_weight(seconds, start=5.0)
         controls[frame] = {
             "boundary_alpha": float((lambda t: t*t*t*(10+t*(-15+6*t)))(min(1.0, visible_frame / 40, (frame_count-1-visible_frame) / 40))),
             "delta_yaw": float(yaw),
@@ -1003,6 +1026,7 @@ class LiveTurn:
     video_pts: asyncio.Queue[int] | None = None
     controls: LiveControlState | None = None
     control_events: asyncio.Queue[dict] | None = None
+    calibration: Calibration | None = None
 
 
 class DittoLiveRuntime:
@@ -1017,6 +1041,8 @@ class DittoLiveRuntime:
         self.config = config
         self.sdk = None
         self.avatar_sources: dict[str, object] = {}
+        self.calibrations: dict[str, Calibration] = {}
+        self.source_digests: dict[str, bytes] = {}
         self.warmed_avatars: set[str] = set()
         self.turns: dict[str, LiveTurn] = {}
         self.lock = asyncio.Lock()
@@ -1030,7 +1056,8 @@ class DittoLiveRuntime:
         return self.sdk
 
     def _register_avatar(self, avatar_id: str, source: Path) -> None:
-        if avatar_id in self.avatar_sources:
+        digest = hashlib.sha256(source.read_bytes()).digest()
+        if avatar_id in self.avatar_sources and self.source_digests.get(avatar_id) == digest:
             return
         sdk = self._load_sdk()
         # This is exactly the source-registration portion of StreamSDK.setup.
@@ -1042,11 +1069,37 @@ class DittoLiveRuntime:
         if len(source_info["x_s_info_lst"]) > 1:
             from core.atomic_components.avatar_registrar import smooth_x_s_info_lst
             source_info["x_s_info_lst"] = smooth_x_s_info_lst(source_info["x_s_info_lst"], smo_k=13)
+        if avatar_id in self.source_digests and self.source_digests[avatar_id] != digest:
+            self.discard_idle(avatar_id)
         self.avatar_sources[avatar_id] = source_info
+        self.source_digests[avatar_id] = digest
+        self.warmed_avatars.discard(avatar_id)
+        self.calibrations.pop(avatar_id, None)
+
+    def discard_idle(self, avatar_id: str):
+        for variant in range(6):
+            for cog in (False, True):
+                directory = self.idle_path(avatar_id, variant, cog)
+                if directory.is_dir():
+                    shutil.rmtree(directory)
+
+    def calibration(self, avatar_id: str) -> Calibration:
+        # Caller holds the SDK lock. All probes finish before setting up a stream.
+        from .paired_clip import target
+        if avatar_id not in self.calibrations:
+            sdk, source = self._load_sdk(), self.avatar_sources[avatar_id]
+            def probe(row, profile):
+                return render_rig(sdk, source, rig_controls(target(row), profile))
+            try:
+                self.calibrations[avatar_id] = calibrate(probe)
+            except (ValueError, FileNotFoundError, np.linalg.LinAlgError) as exc:
+                raise HTTPException(422, "Unable to calibrate portrait") from exc
+        return self.calibrations[avatar_id]
 
     def _preview_blocking(self, avatar_id: str, source: Path, target: RigFrame) -> bytes:
         self._register_avatar(avatar_id, source)
-        rgb = render_rig(self._load_sdk(), self.avatar_sources[avatar_id], rig_controls(target))
+        profile = self.calibration(avatar_id) if target.cog else None
+        rgb = render_rig(self._load_sdk(), self.avatar_sources[avatar_id], rig_controls(target, profile))
         ok, jpg = cv2.imencode('.jpg', cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 96])
         if not ok:
             raise RuntimeError('Cannot encode rig preview')
@@ -1056,13 +1109,17 @@ class DittoLiveRuntime:
         if self.lock.locked():
             raise HTTPException(409, 'Ditto GPU busy')
         async with self.lock:
-            task = asyncio.create_task(asyncio.to_thread(self._preview_blocking, avatar_id, source, target))
-            try:
-                return await asyncio.shield(task)
-            except asyncio.CancelledError:
-                # The shared TensorRT buffers remain in use after client disconnect.
-                await task
-                raise
+            return await self._locked_call(self._preview_blocking, avatar_id, source, target)
+
+    @staticmethod
+    async def _locked_call(func, *args):
+        # The shared TensorRT buffers remain in use after client disconnect.
+        task = asyncio.create_task(asyncio.to_thread(func, *args))
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            await task
+            raise
 
     def _warm_avatar(self, avatar_id: str, loop: asyncio.AbstractEventLoop) -> None:
         """Move lazy CUDA/ONNX/PyTorch work out of the first spoken turn.
@@ -1137,43 +1194,49 @@ class DittoLiveRuntime:
 
     async def prepare(self, avatar_id: str, source: Path) -> None:
         async with self.lock:
-            await asyncio.to_thread(self._register_avatar, avatar_id, source)
-            await asyncio.to_thread(self._warm_avatar, avatar_id, asyncio.get_running_loop())
+            await self._locked_call(self._register_avatar, avatar_id, source)
+            await self._locked_call(self._warm_avatar, avatar_id, asyncio.get_running_loop())
             if self.config.warm_media_path:
                 # Deliver the callback scheduled by MjpegFrameSink before a
                 # turn may reuse this prepared avatar.
                 await asyncio.sleep(0)
 
-    def idle_path(self, avatar_id: str, variant: int) -> Path:
+    def idle_path(self, avatar_id: str, variant: int, cog: bool = False) -> Path:
         safe_avatar = hashlib.sha256(avatar_id.encode("utf-8")).hexdigest()[:24]
-        return self.config.data_root / "idle" / f"{safe_avatar}-r{IDLE_ASSET_VERSION}-v{variant}"
+        version = str(IDLE_ASSET_VERSION) + ("-"+COG_VERSION if cog else "")
+        return self.config.data_root / "idle" / f"{safe_avatar}-r{version}-v{variant}"
 
-    async def prepare_idle(self, avatar_id: str, source: Path, variants: int = 6) -> list[Path]:
+    async def prepare_idle(self, avatar_id: str, source: Path, variants: int = 6, cog: bool = False) -> list[Path]:
         """Generate immutable, full-frame idle variants once per avatar."""
         await self.prepare(avatar_id, source)
         async with self.lock:
+            profile = await self._locked_call(self.calibration, avatar_id) if cog else None
             outputs: list[Path] = []
             for variant in range(variants):
-                output = self.idle_path(avatar_id, variant)
+                output = self.idle_path(avatar_id, variant, cog)
                 count = 60 if variant in (3, 5) else 75 if variant == 4 else IDLE_FRAME_COUNT
                 if (output / f"{count-1:04d}.jpg").is_file():
                     outputs.append(output)
                     continue
                 output.mkdir(parents=True, exist_ok=True)
-                await asyncio.to_thread(self._generate_idle_blocking, avatar_id, variant, output)
+                await self._locked_call(self._generate_idle_blocking, avatar_id, variant, output, profile)
                 outputs.append(output)
             return outputs
 
-    def _generate_idle_blocking(self, avatar_id: str, variant: int, output: Path) -> None:
+    def _generate_idle_blocking(self, avatar_id: str, variant: int, output: Path, profile: Calibration | None = None) -> None:
         started = time.monotonic()
         sdk = self._load_sdk()
         frame_count = 60 if variant in (3, 5) else 75 if variant == 4 else IDLE_FRAME_COUNT
         sink = IdleJpegFrameSink(output, expected_frames=frame_count, skip_initial_frames=DITTO_PREROLL_FRAMES)
-        ctrl_info = build_idle_ctrl_info(variant, frame_count, frame_offset=DITTO_PREROLL_FRAMES)
+        ctrl_info = build_idle_ctrl_info(variant, frame_count, frame_offset=DITTO_PREROLL_FRAMES, profile=profile)
         blink_open_frames = idle_blink_open_frames(variant)
         idle_blinks = blink_track(frame_count, speaking=False, rng=np.random.default_rng(672+variant))
         for i, closure in enumerate(idle_blinks):
-            ctrl_info[i+DITTO_PREROLL_FRAMES]['closure'] = float(closure)
+            control = ctrl_info[i+DITTO_PREROLL_FRAMES]
+            control['closure'] = float(closure)
+            if profile:
+                control['independent_gaze'] = True
+                profile.adjust(control)
         # An exact all-zero waveform is discarded by Ditto's streaming HuBERT
         # frontend and never reaches the motion pipeline. A very-low-energy,
         # deterministic breath signal keeps the model clock running without
@@ -1656,13 +1719,17 @@ class DittoRealtimeRuntime(DittoLiveRuntime):
         # Session creation has already warmed this registration. Keep the
         # defensive prepare call for direct worker clients/restarts.
         await self.prepare(body.avatar_id, source)
+        calibrated = None
+        if body.motion_plan and body.motion_plan.cog:
+            async with self.lock:
+                calibrated = await self._locked_call(self.calibration, body.avatar_id)
         frames: asyncio.Queue[bytes] = asyncio.Queue(maxsize=1)
         packets: asyncio.Queue[tuple[str, int, bytes]] = asyncio.Queue(maxsize=1024)
         websocket_connected = asyncio.Event()
         playback_started = asyncio.Event()
         turn = LiveTurn(
             frames=frames,
-            audio=audio_dir / f"{body.turn_id}.realtime.wav",
+            audio=audio_dir / f"{body.turn_id}.realtime.wav", calibration=calibrated,
             task=asyncio.create_task(asyncio.sleep(0), name=f"ditto-realtime-placeholder-{body.turn_id}"),
             packets=packets,
             websocket_connected=websocket_connected,
@@ -1677,7 +1744,7 @@ class DittoRealtimeRuntime(DittoLiveRuntime):
                     with contextlib.suppress(asyncio.QueueFull):
                         turn.control_events.put_nowait(event)
                 loop.call_soon_threadsafe(enqueue)
-            turn.controls = LiveControlState(lambda patch: live_target_controls(body.motion_plan or MotionPlan(),patch),applied)
+            turn.controls = LiveControlState(lambda patch: live_target_controls(body.motion_plan or MotionPlan(),patch,turn.calibration),applied)
         timeline = RealtimePcmTimeline(DITTO_TURN_LEAD_FRAMES, DITTO_TURN_TAIL_FRAMES)
         metrics = RealtimeTurnMetrics()
         task = asyncio.create_task(self._run_realtime(body, turn, timeline, metrics, audio_dir), name=f"ditto-realtime-{body.turn_id}")
@@ -1877,7 +1944,7 @@ class DittoRealtimeRuntime(DittoLiveRuntime):
         # still clips packets exactly when the producer marks completion.
         target_frames = 750 if body.audio_streaming else timeline.frame_count()
         motion_plan = body.motion_plan or MotionPlan()
-        ctrl_info = build_ditto_ctrl_info(motion_plan, target_frames, frame_offset=preroll_frames, hold_expression_end=True)
+        ctrl_info = build_ditto_ctrl_info(motion_plan, target_frames, frame_offset=preroll_frames, hold_expression_end=True, profile=turn.calibration)
         emotion_condition = build_ditto_emotion_condition(motion_plan, target_frames + preroll_frames)
         delta_norms = [
             float(np.linalg.norm(control["delta_exp"]))
@@ -1892,6 +1959,7 @@ class DittoRealtimeRuntime(DittoLiveRuntime):
         dynamic_face = motion_plan.temporal_policy == "sera" and motion_plan.stance is not None and motion_plan.expression_render_mode == "speech_safe"
         affect_diagnostic = {
             "event": "ditto.affect_applied",
+            "calibration": turn.calibration.summary() if turn.calibration else None,
             "turn_id": body.turn_id,
             "avatar_id": body.avatar_id,
             "expression": motion_plan.expression,
@@ -1966,6 +2034,7 @@ class DittoRealtimeRuntime(DittoLiveRuntime):
             profile_events.append(("turn_setup", setup_started_at, time.monotonic()))
         setup_nd_started_at = time.monotonic()
         sdk.setup_Nd(target_frames, ctrl_info=ctrl_info)
+        sdk.motion_stitch.calibration = turn.calibration
         if turn.controls:
             sdk.motion_stitch.set_live_controls(turn.controls, preroll_frames, timeline)
         if motion_plan.temporal_policy in {"sobia", "sera"}:
@@ -2264,7 +2333,10 @@ def create_app() -> FastAPI:
         if not source.is_file():
             raise HTTPException(404, 'Missing portrait')
         jpeg = await realtime_runtime.preview(body.avatar_id, source, body.target)
-        return Response(jpeg, media_type='image/jpeg', headers={'Cache-Control':'no-store'})
+        headers = {'Cache-Control':'no-store'}
+        if body.target.cog:
+            headers['X-Sera-Calibration'] = json.dumps(realtime_runtime.calibrations[body.avatar_id].summary())
+        return Response(jpeg, media_type='image/jpeg', headers=headers)
 
     @app.post("/v1/avatars/idle")
     async def prepare_idle(body: IdleIn) -> dict[str, object]:
@@ -2273,14 +2345,14 @@ def create_app() -> FastAPI:
         source = safe_data_path(config.data_root, body.source_path)
         if not source.is_file():
             raise HTTPException(status_code=404, detail="source image does not exist in shared data volume")
-        outputs = await idle_runtime.prepare_idle(body.avatar_id, source, body.variants)
+        outputs = await idle_runtime.prepare_idle(body.avatar_id, source, body.variants, body.cog)
         return {"status": "ready", "variants": len(outputs)}
 
     @app.get("/v1/assets/idle/{avatar_id}/{variant}/mjpeg")
-    async def idle_asset(avatar_id: str, variant: int) -> StreamingResponse:
+    async def idle_asset(avatar_id: str, variant: int, cog: bool = False) -> StreamingResponse:
         if idle_runtime is None or variant < 0 or variant > 5:
             raise HTTPException(status_code=404, detail="idle loop not found")
-        directory = idle_runtime.idle_path(avatar_id, variant)
+        directory = idle_runtime.idle_path(avatar_id, variant, cog)
         count = 60 if variant in (3, 5) else 75 if variant == 4 else IDLE_FRAME_COUNT
         paths = [directory / f"{index:04d}.jpg" for index in range(count)]
         if not all(path.is_file() for path in paths):
@@ -2362,12 +2434,12 @@ def create_app() -> FastAPI:
     async def delete_avatar(avatar_id: str):
         cache.delete(avatar_id)
         if idle_runtime is not None:
-            for variant in range(6):
-                directory = idle_runtime.idle_path(avatar_id, variant)
-                if directory.is_dir():
-                    shutil.rmtree(directory)
-        # Derived Ditto tensors must live under a per-avatar cache directory in
-        # the streaming implementation and be removed here as well.
+            async with idle_runtime.lock:
+                idle_runtime.calibrations.pop(avatar_id, None)
+                idle_runtime.source_digests.pop(avatar_id, None)
+                idle_runtime.avatar_sources.pop(avatar_id, None)
+                idle_runtime.warmed_avatars.discard(avatar_id)
+                idle_runtime.discard_idle(avatar_id)
         return None
 
     @app.post("/v1/turns/cancel")

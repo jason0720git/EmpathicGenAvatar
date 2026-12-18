@@ -24,6 +24,7 @@ class ControlGaze(BaseModel):
 
 
 class RigFrame(BaseModel):
+    cog: StrictBool = False
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
     muscles: Muscles = Field(default_factory=Muscles)
     head: ControlHead = Field(default_factory=ControlHead)

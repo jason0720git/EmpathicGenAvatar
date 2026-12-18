@@ -50,18 +50,19 @@ export const api = {
     return request<Avatar>('/api/avatars', { method: 'POST', body: form })
   },
   deleteAvatar: (id: string) => request<void>(`/api/avatars/${id}`, { method: 'DELETE' }),
-  prepareIdle: (id: string) => request<{ status: string }>(`/api/avatars/${id}/idle`, { method: 'POST' }),
+  prepareIdle: (id: string, cog=false) => request<{ status: string }>(`/api/avatars/${id}/idle${cog?'?cog=true':''}`, { method: 'POST' }),
   createSession: (avatarId: string, rendererMethod: RendererMethod, sessionInstruction?: string, mode: 'realtime' | 'wav_test' = 'realtime') =>
     request<LiveSession>('/api/live/sessions', {
       method: 'POST',
       body: JSON.stringify({ avatar_id: avatarId, renderer_method: rendererMethod, session_instruction: sessionInstruction, mode }),
     }),
-  sendTurn: (sessionId: string, text: string, affectOverride?: AffectIntent, clientTurnId?: string, expressionRenderMode?: 'off' | 'native' | 'legacy' | 'speech_safe', observation?: {use_observation:boolean;observation_window_ms:number;observation_speaking:boolean;observation_end_age_ms:number}, gazeOverride?: MotionPlan["gaze"]) => {
+  sendTurn: (sessionId: string, text: string, affectOverride?: AffectIntent, clientTurnId?: string, expressionRenderMode?: 'off' | 'native' | 'legacy' | 'speech_safe', observation?: {use_observation:boolean;observation_window_ms:number;observation_speaking:boolean;observation_end_age_ms:number}, gazeOverride?: MotionPlan["gaze"], cog=false) => {
     // Auto intentionally omits affect_override, so only that path invokes
     // the Realtime affect tool. Manual evaluation sends two bounded fields.
     const body = {
       text,
       ...observation,
+      ...(cog ? {cog: true} : {}),
       ...(gazeOverride ? {gaze_override: gazeOverride} : {}),
       client_turn_id: clientTurnId,
       ...(expressionRenderMode ? { expression_render_mode: expressionRenderMode } : {}),

@@ -163,6 +163,7 @@ export default function App() {
     const requested = new URLSearchParams(window.location.search).get('mode')
     return requested === 'realtime' || requested === 'rig' ? requested : 'wav_test'
   })
+  const [cog,setCog] = useState(()=>new URLSearchParams(window.location.search).get('rig')==='cog')
   const [wavRig,setWavRig]=useState<RigTarget>()
   const [avatars, setAvatars] = useState<Avatar[]>([])
   const [selected, setSelected] = useState('demo-seoyeon')
@@ -181,14 +182,18 @@ export default function App() {
         <button className={mode === 'rig' ? 'selected' : ''} onClick={()=>setMode('rig')}>SERA 제어실</button>
       </div>
       <select aria-label="아바타 선택" value={avatar?.id ?? ''} onChange={event => {setWavRig(undefined);setSelected(event.target.value)}}>{avatars.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+      <select aria-label="동작 제어 방식" className="rig-method" value={cog?'cog':'classic'} onChange={e=>setCog(e.target.value==='cog')}>
+        <option value="classic">기존 Ditto</option>
+        <option value="cog">CogPortrait 방식 · 인물별 자동 보정</option>
+      </select>
       <span>Ditto Realtime · TensorRT 10</span>
       {['127.0.0.1','localhost'].includes(window.location.hostname) &&
         <a href="http://127.0.0.1:5174/gaussian" className="studio-link">3DGS 스튜디오 →</a>}
     </header>
     {error && <p role="alert">{error}</p>}
-    {avatar && mode==='rig' && <RigStudio key={avatar.id} avatar={avatar} initial={wavRig??rest}
+    {avatar && mode==='rig' && <RigStudio key={avatar.id} cog={cog} avatar={avatar} initial={wavRig??rest}
       onWav={value=>{setWavRig(value);setMode('wav_test')}}/>}
-    {avatar && mode!=='rig' && <LiveRoom wavRig={mode==='wav_test'?wavRig:undefined} clearRig={()=>setWavRig(undefined)} key={`${avatar.id}-${mode}`} avatar={avatar} method="ditto_realtime_trt10" sessionInstruction={SEOYEON_SESSION_INSTRUCTION} mode={mode} apiOnline onExit={() => setMode('wav_test')} />}
+    {avatar && mode!=='rig' && <LiveRoom cog={cog} wavRig={mode==='wav_test'?wavRig:undefined} clearRig={()=>setWavRig(undefined)} key={`${avatar.id}-${mode}-${cog}`} avatar={avatar} method="ditto_realtime_trt10" sessionInstruction={SEOYEON_SESSION_INSTRUCTION} mode={mode} apiOnline onExit={() => setMode('wav_test')} />}
   </main>
 }
 
@@ -359,9 +364,9 @@ function Metric({ icon, label, value, detail }: { icon: React.ReactNode; label: 
   return <article className="metric-card"><span className="metric-icon">{icon}</span><div><span>{label}</span><strong>{value}</strong><small>{detail}</small></div></article>
 }
 
-function idleUrl(avatarId: string, variant: number, revision: number) {
+function idleUrl(avatarId: string, variant: number, revision: number, cog=false) {
   const base = import.meta.env.VITE_API_BASE_URL ?? ''
-  return `${base}/api/avatars/${encodeURIComponent(avatarId)}/idle/${variant}/mjpeg?v=${revision}`
+  return `${base}/api/avatars/${encodeURIComponent(avatarId)}/idle/${variant}/mjpeg?v=${revision}${cog?'&cog=true':''}`
 }
 
 function MethodPicker({ avatar, selected, instruction, onInstructionChange, onSelect, onBack, onStart }: {
@@ -518,7 +523,7 @@ function Consent({ checked, onChange, children }: { checked: boolean; onChange: 
   return <label className="consent-row"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span className="fake-checkbox">{checked && <Check size={13} />}</span><span>{children}</span></label>
 }
 
-export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit, wavRig, clearRig, mode = 'realtime' }: { wavRig?:RigTarget; clearRig?:()=>void; avatar: Avatar; method: ConversationMethod; sessionInstruction: string; apiOnline: boolean; onExit: () => void; mode?: 'realtime' | 'wav_test' }) {
+export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit, wavRig, clearRig, cog=false, mode = 'realtime' }: { cog?:boolean; wavRig?:RigTarget; clearRig?:()=>void; avatar: Avatar; method: ConversationMethod; sessionInstruction: string; apiOnline: boolean; onExit: () => void; mode?: 'realtime' | 'wav_test' }) {
   const wavTest = mode === 'wav_test'
   const [state, setState] = useState<LiveState>('connecting')
   const [sessionId, setSessionId] = useState<string | null>(null)
@@ -641,11 +646,11 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
     setIdleAvailable(false)
     setIdleVariant(Math.floor(Math.random() * 2))
     if (!apiOnline) return () => { cancelled = true }
-    void api.prepareIdle(avatar.id).then(() => {
+    void api.prepareIdle(avatar.id,cog).then(() => {
       if (!cancelled) setIdleRevision((value) => value + 1)
     }).catch(() => undefined)
     return () => { cancelled = true }
-  }, [avatar.id, apiOnline])
+  }, [avatar.id, apiOnline, cog])
 
   // Keep the loaded idle MJPEG stream running under speech. Changing its URL
   // at turn boundaries briefly exposes the source portrait while it reloads.
@@ -1031,7 +1036,7 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
         mode: 'pupil', pattern: gazeTest === 'avert_return' ? 'avert_return' : 'hold',
         x: gazeTest === 'left' ? -.65 : gazeTest === 'right' || gazeTest === 'avert_return' ? .65 : 0,
         y: gazeTest === 'avert_return' ? -.15 : 0,
-      }) : localTurn(text, avatar)
+      }, cog) : localTurn(text, avatar)
       if (!mountedRef.current) return
       perceptionRef.current?.showTurn(result)
       const applied = result.renderer.applied_motion
@@ -1231,7 +1236,7 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
         <div className="video-canvas">
           <div className="stage-glow" />
           <AvatarPortrait avatar={avatar} mode={isSpeaking ? 'talking' : state === 'listening' ? 'listening' : 'idle'} level={audioLevel} large />
-          <IdleCanvas canvasRef={idleImageRef} className={`idle-avatar-video ${renderedAvatarVisible ? 'hidden' : ''} ${idleAvailable ? 'ready' : ''}`} source={listeningCue ? `${idleUrl(avatar.id,listeningCue.kind==='nod'?3:listeningCue.kind==='continuer'?5:4,idleRevision)}&cue=${listeningCue.id}` : idleUrl(avatar.id, idleVariant, idleRevision)} onComplete={listeningCue ? () => setListeningCue(null) : undefined} onReady={setIdleAvailable} label={`${avatar.name} 대기 아바타 영상`} />
+          <IdleCanvas canvasRef={idleImageRef} className={`idle-avatar-video ${renderedAvatarVisible ? 'hidden' : ''} ${idleAvailable ? 'ready' : ''}`} source={listeningCue ? `${idleUrl(avatar.id,listeningCue.kind==='nod'?3:listeningCue.kind==='continuer'?5:4,idleRevision,cog)}&cue=${listeningCue.id}` : idleUrl(avatar.id, idleVariant, idleRevision,cog)} onComplete={listeningCue ? () => setListeningCue(null) : undefined} onReady={setIdleAvailable} label={`${avatar.name} 대기 아바타 영상`} />
           {realtimeActive ? <canvas ref={realtimeCanvasRef} className={`rendered-avatar-video ${renderedAvatarVisible ? 'visible' : ''}`} aria-label={`${avatar.name} 실시간 아바타 영상`} /> : renderedVideo && (renderedVideo.includes('/live-media/') ? <img className={`rendered-avatar-video ${renderedAvatarVisible ? 'visible' : ''}`} src={renderedVideo} alt={`${avatar.name} 실시간 아바타 영상`} onLoad={() => setStreamReady(true)} onError={() => { setRenderedVideo(undefined); setStreamReady(true) }} /> : <video className={`rendered-avatar-video ${renderedAvatarVisible ? 'visible' : ''}`} src={renderedVideo} autoPlay playsInline onEnded={() => { setRenderedVideo(undefined); setAudioLevel(0.13); setState('ready') }} onError={() => { setRenderedVideo(undefined); setState('ready') }} />)}
           {renderedAudio && <audio ref={renderedAudioRef} src={renderedAudio} preload="auto" onEnded={() => { setRenderedAudio(undefined); setRenderedVideo(undefined); setStreamReady(false); setAudioLevel(0.13); setState('ready') }} onError={() => { setRenderedAudio(undefined); setRenderedVideo(undefined); setStreamReady(false); setAudioLevel(0.13); setState('ready') }} />}
           <div className="ai-watermark"><Sparkles size={13} /> AI AVATAR</div>

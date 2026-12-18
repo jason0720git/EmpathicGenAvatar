@@ -310,7 +310,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if result.status_code != 200:
             raise HTTPException(502, "Ditto rig render failed")
         return Response(result.content, media_type="application/json" if payload is None else "image/jpeg",
-                        headers={"Cache-Control": "no-store"})
+                        headers={"Cache-Control": "no-store", **(
+                            {"X-Sera-Calibration":result.headers["X-Sera-Calibration"]}
+                            if "X-Sera-Calibration" in result.headers else {})})
 
     @app.get("/api/ditto/poses")
     async def get_rig_poses() -> Response:
@@ -327,13 +329,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                                  "target": target})
 
     @app.post("/api/avatars/{avatar_id}/idle", status_code=202)
-    async def prepare_idle_avatar(avatar_id: str) -> dict[str, str]:
+    async def prepare_idle_avatar(avatar_id: str, cog: bool = False) -> dict[str, str]:
         avatar = _avatar_or_404(store, avatar_id)
         source_path = store.get_source_path(avatar.id)
         selected = idle_renderer()
         if selected is None or source_path is None or not source_path.is_file():
             raise HTTPException(status_code=409, detail="Ditto idle renderer is not available")
-        await selected.prepare_idle(avatar, source_path)
+        await selected.prepare_idle(avatar, source_path, cog=cog)
         return {"status": "ready"}
 
     @app.get("/api/avatars/{avatar_id}/idle/{variant}")
@@ -349,7 +351,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return Response(content=body, media_type=media_type, headers={"Cache-Control": "private, max-age=3600"})
 
     @app.get("/api/avatars/{avatar_id}/idle/{variant}/mjpeg")
-    async def idle_avatar_mjpeg(avatar_id: str, variant: int) -> StreamingResponse:
+    async def idle_avatar_mjpeg(avatar_id: str, variant: int, cog: bool = False) -> StreamingResponse:
         _avatar_or_404(store, avatar_id)
         selected = idle_renderer()
         if selected is None or variant < 0 or variant > 5:
@@ -357,7 +359,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         async def proxy_stream():
             async with httpx.AsyncClient(timeout=httpx.Timeout(180, read=None)) as client:
-                url = f"{selected.base_url}/v1/assets/idle/{avatar_id}/{variant}/mjpeg"
+                url = f"{selected.base_url}/v1/assets/idle/{avatar_id}/{variant}/mjpeg" + ("?cog=true" if cog else "")
                 async with client.stream("GET", url, headers=selected.headers) as upstream:
                     if upstream.status_code == 404:
                         return
@@ -512,7 +514,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         if session.mode == 'wav_test' and body.affect_override is None:
             decision = behavior_planner.from_affect(wav_affect, source='wav_face_diagnostic', expression_test=True)
-        decision = replace(decision, motion_plan=decision.motion_plan.model_copy(update={"expression_render_mode": body.expression_render_mode}))
+        decision = replace(decision, motion_plan=decision.motion_plan.model_copy(update={"expression_render_mode": body.expression_render_mode, "cog": body.cog}))
         if body.gaze_override is not None:
             decision = replace(decision, motion_plan=decision.motion_plan.model_copy(update={"gaze": body.gaze_override}))
         debug_payload = behavior_debug_payload(
@@ -633,6 +635,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         "motion_override": payload.get("motion_override", False),
                         "affect_override": payload.get("affect_override"),
                         "gaze_override": payload.get("gaze_override"),
+                        "cog": payload.get("cog", False),
                         "expression_render_mode": payload.get("expression_render_mode", "speech_safe"),
                         "use_observation": payload.get("use_observation",False),
                         "observation_window_ms": payload.get("observation_window_ms",3000),
@@ -661,7 +664,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     requested=turn_body.motion_plan,
                     motion_override=turn_body.motion_override,
                 )
-                decision = replace(decision, motion_plan=decision.motion_plan.model_copy(update={"expression_render_mode": turn_body.expression_render_mode}))
+                decision = replace(decision, motion_plan=decision.motion_plan.model_copy(update={"expression_render_mode": turn_body.expression_render_mode, "cog": turn_body.cog}))
                 if turn_body.gaze_override is not None:
                     decision = replace(decision, motion_plan=decision.motion_plan.model_copy(update={"gaze": turn_body.gaze_override}))
                 debug_payload = behavior_debug_payload(

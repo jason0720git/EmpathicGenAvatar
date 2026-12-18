@@ -354,6 +354,8 @@ def test_rig_proxy_uses_stored_source_and_worker_validation(tmp_path, monkeypatc
                 return httpx.Response(200, json={'SharedJoy':{'mouth_smile':.68}})
             if json['target'].get('closure', 0) > 1:
                 return httpx.Response(422)
+            if json['target'].get('cog'):
+                return httpx.Response(200, content=b'jpeg', headers={'X-Sera-Calibration':'{"version":"test"}'})
             return httpx.Response(200, content=b'jpeg')
 
         monkeypatch.setattr(httpx.AsyncClient, 'request', request)
@@ -367,3 +369,7 @@ def test_rig_proxy_uses_stored_source_and_worker_validation(tmp_path, monkeypatc
         assert sent[-1][2]['avatar_id'] == avatar_id
         assert sent[-1][2]['source_path'].startswith(str(settings.data_dir))
         assert sent[-1][2]['target'] == {'muscles':{'eye_squint':.25}}
+        assert 'X-Sera-Calibration' not in r.headers
+        calibrated = client.post(endpoint, json={'cog':True,'gaze':{'x':1}})
+        assert sent[-1][2]['target']['cog'] is True
+        assert calibrated.headers['X-Sera-Calibration'] == '{"version":"test"}'
