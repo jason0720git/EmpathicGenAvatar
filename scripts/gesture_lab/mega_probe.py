@@ -9,6 +9,10 @@ from pathlib import Path
 
 repo = Path(__file__).resolve().parents[2]
 out = repo / "artifacts/gv06"
+case = os.getenv("GV07_CASE")
+if case and case not in json.loads((repo / "scripts/gv07/cases.json").read_bytes()):
+    raise ValueError("unknown case")
+take = repo / "artifacts/gv07" / case if case else out
 lab = repo.parent / "tmp/sera-video-probe"
 sys.path[:0] = [
     str(lab / "local"),
@@ -107,7 +111,9 @@ def load():
 
 def audio():
     path = out / "wav2vec"
-    with wave.open(str(repo / "artifacts/gv04/exact.wav")) as f:
+    with wave.open(
+        str(take / "voice.wav" if case else repo / "artifacts/gv04/exact.wav")
+    ) as f:
         raw = (
             np.frombuffer(f.readframes(f.getnframes()), "<i2").astype(np.float32)
             / 32768
@@ -140,7 +146,7 @@ def infer():
     z = w.encode(vae, 672, 384)[:, :, :1]
     if "--matched" in sys.argv:
         img = (
-            w.Image.open(out / "matched.png")
+            w.Image.open(take / "matched.png")
             .convert("RGB")
             .resize((384, 672), w.Image.Resampling.LANCZOS)
         )
@@ -166,7 +172,7 @@ def infer():
     guide = (
         torch.from_numpy(
             np.load(
-                out
+                take
                 / (
                     "matched-guide.npy"
                     if "--matched" in sys.argv
@@ -244,7 +250,7 @@ def infer():
         tag = "front"
     if "--matched" in sys.argv:
         tag = "matched"
-    w.render(vae, latent[:, :, 1:], str(out / tag), 24)
+    w.render(vae, latent[:, :, 1:], str(take / tag), 24)
     print("total seconds", time.perf_counter() - start, flush=True)
 
 

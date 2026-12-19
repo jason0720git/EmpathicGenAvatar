@@ -1,5 +1,10 @@
 """GV06. Project EMAGE arms and torso into a fixed camera, with foot contact."""
 
+import json
+import os
+import wave
+from pathlib import Path
+
 import cv2
 import numpy as np
 from pose_index import out
@@ -7,7 +12,17 @@ from scipy.interpolate import interp1d
 from scipy.spatial.transform import Rotation
 from stabilize import process, read, skeleton
 
-a, x = read("emage", "exact")
+case = os.getenv("GV07_CASE")
+base = out
+if case:
+    if case not in json.loads(Path("scripts/gv07/cases.json").read_bytes()):
+        raise ValueError("unknown case")
+    out = Path("artifacts/gv07") / case
+    a = np.load(out / "emage.npy")
+    with wave.open(str(out / "voice.wav")) as audio:
+        x = np.frombuffer(audio.readframes(74400), "<i2").astype(float) / 32768
+else:
+    a, x = read("emage", "exact")
 p = np.array(
     skeleton(
         Rotation.from_rotvec(process(a, x, 30, 85, -45).reshape(-1, 3))
@@ -16,7 +31,7 @@ p = np.array(
     )
 )[:, :, :2] * [1, -1]
 # SMPL-X left appears at viewer right, MediaPipe left index is odd.
-src = np.load(out / "idle.npy")[0, :, :2] * [384, 672]
+src = np.load(base / "idle.npy")[0, :, :2] * [384, 672]
 idx = [0, 11, 13, 15, 12, 14, 16, 23, 25, 27, 24, 26, 28, 2, 5, 7, 8]
 source = src[idx].copy()
 source = np.insert(source, 1, (source[1] + source[4]) / 2, axis=0)
@@ -132,7 +147,7 @@ np.save(
     np.stack([volume(source)] + [volume(forward(q)) for q in seq]),
 )
 
-both = np.load(out / "both.npy")[:, :, :2] * [384, 672]
+both = np.load(base / "both.npy")[:, :, :2] * [384, 672]
 arms = [13, 15, 14, 16]
 dist = np.linalg.norm(both[:, arms] - forward(seq[0])[[3, 4, 6, 7]], axis=2).mean(1)
 best = int(dist.argmin())

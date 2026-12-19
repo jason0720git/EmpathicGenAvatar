@@ -1,0 +1,53 @@
+"""Create original Korean dialogue. Existing successful requests are reused."""
+
+import io
+import json
+import wave
+from pathlib import Path
+
+import numpy as np
+import requests
+from dotenv import dotenv_values
+from scipy.signal import resample_poly
+
+root = Path("artifacts/gv07")
+cases = json.loads(Path(__file__).with_name("cases.json").read_bytes())
+for name, (text, stance, exp, style) in cases.items():
+    d = root / name
+    d.mkdir(exist_ok=True, parents=True)
+    if (d / "voice.wav").exists():
+        continue
+    resp = requests.post(
+        "https://api.openai.com/v1/audio/speech",
+        headers={"Authorization": "Bearer " + dotenv_values(".env")["OPENAI_API_KEY"]},
+        json={
+            "model": "gpt-4o-mini-tts",
+            "voice": "marin",
+            "input": text,
+            "instructions": "한국어 여성 상담사. 자연스러운 대화 속도로 4초 안에 말한다. "
+            + style,
+            "response_format": "wav",
+        },
+        timeout=70,
+    )
+    resp.raise_for_status()
+    with wave.open(io.BytesIO(resp.content)) as f:
+        assert f.getnchannels() == 1 and f.getsampwidth() == 2
+        v = resample_poly(
+            np.frombuffer(f.readframes(f.getnframes()), "<i2").astype(float),
+            16000,
+            f.getframerate(),
+        )
+    (d / "source.wav").write_bytes(resp.content)
+    print(name, len(v) / 16000, flush=True)
+    if len(v) > 74400:
+        raise ValueError("long take")
+    with wave.open(str(d / "voice.wav"), "wb") as f:
+        f.setparams((1, 2, 16000, 0, "NONE", ""))
+        f.writeframes(
+            np.pad(v, (0, 74400 - len(v)))
+            .round()
+            .clip(-32768, 32767)
+            .astype("<i2")
+            .tobytes()
+        )

@@ -1,0 +1,9 @@
+{
+  "small": ["beatA", "beatB", "beat4"],
+  "joy": ["welcome"],
+  "comfort": ["empathy", "heart"],
+  "ask": ["explain"],
+  "sorry": [],
+  "compare": [],
+  "surprise": ["surprise0"]
+}
