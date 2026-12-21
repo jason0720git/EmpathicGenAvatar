@@ -1,0 +1,59 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>세라 · ⑪ 긴 대화</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f5ef;color:#153d36;font:16px/1.55 system-ui;margin:auto;padding:24px;max-width:1120px;word-break:keep-all}main{display:grid;grid-template-columns:minmax(250px,420px) 1fr;gap:28px}header,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:16px}small,footer{font-size:13px}a{color:inherit}h1{font-size:28px;line-height:1.3}button,select{border:1px solid #becfc6;border-radius:10px;background:white;padding:8px 12px;color:inherit;font:inherit;cursor:pointer}button[aria-pressed=true]{background:#135447;color:white}#surface{border-radius:16px;overflow:hidden;background:#d6d2cf;aspect-ratio:9/16}video{width:100%;display:block}.zoom video{transform:scale(1.8);transform-origin:50% 100%}#surface.step{aspect-ratio:8/7}.step.zoom video{transform:scale(1.25)}input{accent-color:#135447;width:100%}#chapters{display:grid;gap:5px;grid-template-columns:1fr 1fr}#chapters button{text-align:left;font-size:14px}#sentence{font-size:19px;min-height:3em}aside{min-width:0}footer{margin-top:24px}#desc{min-height:3em}output{font-variant-numeric:tabular-nums}@media(max-width:740px){body{padding:12px;font-size:14px}main{display:block}#surface{max-height:47vh;margin:auto}h1{font-size:19px}button,select{padding:6px}#chapters{grid-template-columns:1fr}}
+</style>
+<header><small>GENAVA VIDEO　/　11　·　AI 합성 영상</small><a href="/gv09/index.html">⑨·⑩ 실측 모션</a></header>
+<main><section><div id="surface"><video playsinline preload="auto"></video></div><input type="range" min="0" value="0" max="1323" aria-label="영상 위치"><nav><button id="play">재생</button><button id="prev">−1F</button><button id="next">+1F</button><button id="zoom" aria-pressed="false">하체</button><select aria-label="재생 속도"><option value="1">1×</option><option value=".5">½×</option><option value=".25">¼×</option></select><output></output></nav></section>
+<aside><h1>긴 대화에서 몸짓이 자연스럽게 이어지나요?</h1>
+<nav id="modes"></nav><p id="desc"></p><p id="sentence"></p><div id="chapters"></div><p id="note"></p></aside></main>
+<footer>DEMO 비상업 연구용 · Yoon 외 <a href="https://zenodo.org/records/6998231">GENEA Challenge 2022</a> / Lee 외 Talking With Hands 16.2M 동작을 세라에 맞게 변환 · <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a></footer>
+<script>
+const $=s=>document.querySelector(s), v=$('video'),bar=$('input'),box=$('#surface')
+const modes={final:['⑪ 최종','실측 동작의 속도와 문장 사이 연결, 구두 위치를 함께 보정했습니다.'],old:['⑧ 기준','이전 제스처 선택과 대기 복귀 방식입니다.'],raw:['단순 연결','⑪과 같은 동작을 문장 길이에 맞춰 바로 연결합니다.'],fixed:['접지·연결','신발 위치와 전환만 보정했습니다.'],step:['디딤 시험','왼쪽은 ⑩, 오른쪽은 보정 결과입니다. 3초 전후에 하체를 확대해 보세요. 별도 시험입니다.']}
+let mode='',parts=[],position=0,requested=0
+function show(){
+ const i=Math.min(+bar.max,Math.round(v.currentTime*25))
+ bar.value=i;$('output').textContent=(i/25).toFixed(2)+'s'
+ if(mode==='step')return
+ const j=parts.findLastIndex(p=>p.offset<=i),p=parts[j]
+ if(!p)return
+ $('#sentence').textContent='“'+p.text+'”'
+ $('#note').textContent=mode==='old'?'⑧ · '+p.old:p.lane+' · '+(p.lane==='A'?'일상':'문맥')+' / '+p.new
+ Array.from($('#chapters').children).forEach((b,k)=>b.setAttribute('aria-pressed',j===k))
+}
+function seek(i){v.pause();v.currentTime=Math.max(0,Math.min(+bar.max,i))/25}
+function change(k){
+ if(mode===k)return
+ if(mode!=='step'&&mode)position=v.currentTime
+ let resume=!v.paused
+ v.pause();mode=k
+ const step=k==='step'
+ box.classList.toggle('step',step)
+ $('#chapters').style.display=step?'none':'grid'
+ $('#note').textContent='';$('#sentence').textContent=step?'⑩ 원본　/　⑪ 보정':''
+ $('#desc').textContent=modes[k][1]
+ for(const b of $('#modes').children)b.setAttribute('aria-pressed',b.dataset.key===k)
+ requested=step?2.6:position
+ v.onloadedmetadata=()=>{bar.max=Math.round(v.duration*25)-1;v.currentTime=requested;v.playbackRate=+$('select').value;if(resume)v.play()}
+ v.src='media/'+k+'.mp4'
+}
+$('#play').onclick=()=>v.paused?v.play():v.pause()
+v.onplay=()=>$('#play').textContent='일시정지'
+v.onpause=()=>$('#play').textContent='재생'
+v.ontimeupdate=show
+v.onseeked=show
+$('#prev').onclick=()=>seek(Math.round(v.currentTime*25)-1)
+$('#next').onclick=()=>seek(Math.round(v.currentTime*25)+1)
+$('#zoom').onclick=e=>e.target.setAttribute('aria-pressed',box.classList.toggle('zoom'))
+$('select').onchange=e=>v.playbackRate=+e.target.value
+bar.oninput=()=>seek(+bar.value)
+const error=()=>$('#desc').textContent='자료가 생성된 DEMO PC에서 열어주세요.'
+v.onerror=error
+fetch('media/index.json').then(r=>r.json()).then(data=>{
+ parts=data
+ for(const k in modes){let b=document.createElement('button');b.textContent=modes[k][0];b.dataset.key=k;b.onclick=()=>change(k);$('#modes').append(b)}
+ parts.forEach((p,i)=>{let b=document.createElement('button');b.textContent=String(i+1).padStart(2,'0')+'　'+p.text.slice(0,13)+'…';b.onclick=()=>seek(p.offset);$('#chapters').append(b)})
+ change('final')
+}).catch(error)
+</script></html>

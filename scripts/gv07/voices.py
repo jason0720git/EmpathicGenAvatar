@@ -2,6 +2,7 @@
 
 import io
 import json
+import sys
 import wave
 from pathlib import Path
 
@@ -10,8 +11,9 @@ import requests
 from dotenv import dotenv_values
 from scipy.signal import resample_poly
 
-root = Path("artifacts/gv07")
-cases = json.loads(Path(__file__).with_name("cases.json").read_bytes())
+study = "gv11" if "--gv11" in sys.argv else "gv07"
+root = Path("artifacts") / study
+cases = json.loads((Path("scripts") / study / "cases.json").read_bytes())
 for name, (text, stance, exp, style) in cases.items():
     d = root / name
     d.mkdir(exist_ok=True, parents=True)

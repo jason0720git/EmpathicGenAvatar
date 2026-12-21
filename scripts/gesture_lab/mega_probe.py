@@ -25,6 +25,16 @@ if capture:
     }:
         raise ValueError("unknown capture")
     take = repo / "artifacts/gv09" / capture
+study11 = os.getenv("GV11_CLIP")
+if study11:
+    folder = repo / "scripts/gv11"
+    if (
+        study11 not in json.loads((folder / "motions.json").read_bytes())
+        or capture
+        or case
+    ):
+        raise ValueError("invalid GV11 request")
+    take = repo / "artifacts/gv11/bank" / study11
 lab = repo.parent / "tmp/sera-video-probe"
 sys.path[:0] = [
     str(lab / "local"),
@@ -38,7 +48,7 @@ os.environ.update(
     GENAVA_WAN_TEXT="固定镜头全身实拍。白衬衫黑裙的韩国咨询师温和地说话，双手在腰前自然解释，双脚不动。",
     HF_HUB_OFFLINE="1",
 )
-if capture:
+if capture or study11:
     os.environ["GENAVA_WAN_TEXT"] = (
         "固定镜头全身实拍。白衬衫黑裙黑色高跟鞋的韩国咨询师自然地说话，双手自然做手势，身体重心轻轻变化，双腿完整可见，地面不动。"
     )
@@ -129,7 +139,9 @@ def audio():
     path = out / "wav2vec"
     with wave.open(
         str(
-            take / "voice.wav" if case or capture else repo / "artifacts/gv04/exact.wav"
+            take / "voice.wav"
+            if case or capture or study11
+            else repo / "artifacts/gv04/exact.wav"
         )
     ) as f:
         raw = (
@@ -251,7 +263,9 @@ def infer():
         attach(layer.attn2, block)
     print("ready", w.mem(), flush=True)
     # 117 slots at input length = one prepended VAE reference + 113 driven frames.
-    latent = w.sample(net, 672, 384, 117, "gv06talk", 6611, z, text, 18, 4.8, False)
+    latent = w.sample(
+        net, 672, 384, 117, "gv06talk", 6611, z, text, 14 if study11 else 18, 4.8, False
+    )
     net.cpu()
     adapter.cpu()
     w.clean()

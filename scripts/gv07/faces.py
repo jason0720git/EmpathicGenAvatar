@@ -5,8 +5,11 @@ import subprocess
 from pathlib import Path
 
 api = "empathic-avatar-api-1"
-root = Path("artifacts/gv07")
-cases = json.loads(Path(__file__).with_name("cases.json").read_bytes())
+import sys
+
+study = "gv11" if "--gv11" in sys.argv else "gv07"
+root = Path("artifacts") / study
+cases = json.loads((Path("scripts") / study / "cases.json").read_bytes())
 script = r"""
 import asyncio,os,httpx,websockets,struct,json,uuid
 from pathlib import Path
@@ -38,10 +41,11 @@ async def run():
                 (d/"ok.json").write_text(json.dumps(plan))
 asyncio.run(run())
 """
+script = script.replace("gv07", study)
 todo = {k: v for k, v in cases.items() if not (root / k / "ok.json").exists()}
 if todo:
     for k in todo:
-        path = "/data/test-audio/gv07/" + k
+        path = f"/data/test-audio/{study}/" + k
         subprocess.run(["docker", "exec", api, "mkdir", "-p", path], check=True)
         subprocess.run(
             [
@@ -59,6 +63,11 @@ if todo:
     )
     for k in todo:
         subprocess.run(
-            ["docker", "cp", api + ":/data/test-audio/gv07/" + k + "/.", str(root / k)],
+            [
+                "docker",
+                "cp",
+                api + f":/data/test-audio/{study}/" + k + "/.",
+                str(root / k),
+            ],
             check=True,
         )
