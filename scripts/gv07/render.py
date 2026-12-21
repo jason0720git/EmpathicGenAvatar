@@ -229,7 +229,8 @@ def stack(folder, order, info):
         cmd
         + [
             "-filter_complex",
-            "[0:v][1:v][2:v]hstack=inputs=3[v]",
+            "".join(f"[{n}:v]" for n in range(len(order)))
+            + f"hstack=inputs={len(order)}[v]",
             "-map",
             "[v]",
             "-map",
@@ -256,6 +257,7 @@ def stack(folder, order, info):
             ref = pcm
         assert len(pcm) >= 167 * 1280 and pcm == ref
         v = cv2.VideoCapture(str(path))
+        assert v.get(3) == 432 * (len(order) if path == dest else 1)
         assert v.get(5) == 25 and sum(1 for _ in iter(v.grab, False)) == 167
         v.release()
     info.update(

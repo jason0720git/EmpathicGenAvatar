@@ -13,6 +13,18 @@ case = os.getenv("GV07_CASE")
 if case and case not in json.loads((repo / "scripts/gv07/cases.json").read_bytes()):
     raise ValueError("unknown case")
 take = repo / "artifacts/gv07" / case if case else out
+capture = os.getenv("GV09_RUN")
+if capture:
+    if capture not in {
+        "shift-fixed",
+        "shift-real",
+        "step-fixed",
+        "step-real",
+        "shift-corrected",
+        "step-corrected",
+    }:
+        raise ValueError("unknown capture")
+    take = repo / "artifacts/gv09" / capture
 lab = repo.parent / "tmp/sera-video-probe"
 sys.path[:0] = [
     str(lab / "local"),
@@ -26,6 +38,10 @@ os.environ.update(
     GENAVA_WAN_TEXT="固定镜头全身实拍。白衬衫黑裙的韩国咨询师温和地说话，双手在腰前自然解释，双脚不动。",
     HF_HUB_OFFLINE="1",
 )
+if capture:
+    os.environ["GENAVA_WAN_TEXT"] = (
+        "固定镜头全身实拍。白衬衫黑裙黑色高跟鞋的韩国咨询师自然地说话，双手自然做手势，身体重心轻轻变化，双腿完整可见，地面不动。"
+    )
 import numpy as np
 import torch
 import wan_body as w
@@ -112,7 +128,9 @@ def load():
 def audio():
     path = out / "wav2vec"
     with wave.open(
-        str(take / "voice.wav" if case else repo / "artifacts/gv04/exact.wav")
+        str(
+            take / "voice.wav" if case or capture else repo / "artifacts/gv04/exact.wav"
+        )
     ) as f:
         raw = (
             np.frombuffer(f.readframes(f.getnframes()), "<i2").astype(np.float32)
