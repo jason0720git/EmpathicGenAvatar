@@ -7,7 +7,7 @@ from pathlib import Path
 api = "empathic-avatar-api-1"
 import sys
 
-study = "gv11" if "--gv11" in sys.argv else "gv07"
+study = "gv12" if "--gv12" in sys.argv else "gv11" if "--gv11" in sys.argv else "gv07"
 root = Path("artifacts") / study
 cases = json.loads((Path("scripts") / study / "cases.json").read_bytes())
 script = r"""
@@ -42,7 +42,7 @@ async def run():
 asyncio.run(run())
 """
 script = script.replace("gv07", study)
-todo = {k: v for k, v in cases.items() if not (root / k / "ok.json").exists()}
+todo = {k: v for k, v in cases.items() if not k.startswith("guest_") and not (root / k / "ok.json").exists()}
 if todo:
     for k in todo:
         path = f"/data/test-audio/{study}/" + k

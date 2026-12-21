@@ -4,6 +4,9 @@
 
 ## 전신 자율연구
 
+[⑫ 말차례와 연속 자세](gv12.md) · [41초 비교](http://localhost:4173/gv12/index.html) · gv12 보류. ⑪ 문장별 출발점, ⑫ 실측 회수 후보. 다음 제안 ⑬은 교대 인지 지연과 접지다. 운영 유지.
+연구 시작 시 `python scripts/gv12/cycle.py discover`로 위키와 공개 후보를 조회하고, 실제 사용 근거만 새 실행 ID로 연결한다. ⑫ 전용 sync·replay는 다른 번호에 재사용하지 않는다.
+
 [⑪ 장기 대화 동작과 접지](gv11.md) · [대조 영상](http://localhost:4173/gv11/index.html)
 
 [⑦ 대화 제스처 비교](gv07.md) · [6문장 평가실](http://localhost:4173/gv07/index.html) · [⑧ 대화 동작 확보](gv08.md) · [평가실](http://localhost:4173/gv08/index.html) · [⑨ 실측 동작 이식 · ⑩ 하체 타이밍](gv09.md) · [평가실](http://localhost:4173/gv09/index.html).

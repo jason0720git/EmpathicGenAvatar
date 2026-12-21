@@ -11,7 +11,7 @@ import requests
 from dotenv import dotenv_values
 from scipy.signal import resample_poly
 
-study = "gv11" if "--gv11" in sys.argv else "gv07"
+study = "gv12" if "--gv12" in sys.argv else "gv11" if "--gv11" in sys.argv else "gv07"
 root = Path("artifacts") / study
 cases = json.loads((Path("scripts") / study / "cases.json").read_bytes())
 for name, (text, stance, exp, style) in cases.items():
@@ -24,9 +24,9 @@ for name, (text, stance, exp, style) in cases.items():
         headers={"Authorization": "Bearer " + dotenv_values(".env")["OPENAI_API_KEY"]},
         json={
             "model": "gpt-4o-mini-tts",
-            "voice": "marin",
+            "voice": "ash" if name.startswith("guest_") else "marin",
             "input": text,
-            "instructions": "한국어 여성 상담사. 자연스러운 대화 속도로 4초 안에 말한다. "
+            "instructions": ("한국어 남성 고객. " if name.startswith("guest_") else "한국어 여성 상담사. ") + "자연스러운 대화 속도로 4초 안에 말한다. "
             + style,
             "response_format": "wav",
         },
