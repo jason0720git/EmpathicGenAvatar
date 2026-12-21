@@ -144,7 +144,7 @@ def encode(vae, h, w):
     return load_file(f)["source"].cuda()
 
 
-def sample(net, h, w, n, key, seed, z, text, steps, cfg, keep_ends):
+def sample(net, h, w, n, key, seed, z, text, steps, cfg, keep_ends, *, poses=None):
     size = (1, 48, (n - 1) // 4 + 1, h // 16, w // 16)
     scheduler = UniPCMultistepScheduler.from_pretrained(
         root / "scheduler", local_files_only=True, flow_shift=5.0
@@ -159,6 +159,11 @@ def sample(net, h, w, n, key, seed, z, text, steps, cfg, keep_ends):
     if keep_ends:
         mask[:, :, -1] = 0
         anchor[:, :, -1] = z[:, :, -1]
+    for index, pose in (poses or {}).items():
+        if not 0 < index < size[2] - 1:
+            raise ValueError("interior pose required")
+        mask[:, :, index] = 0
+        anchor[:, :, index] = pose[:, :, -1]
     pos, neg = text[key].cuda(), text["negative"].cuda()
     start = now()
     for i, t in enumerate(scheduler.timesteps):

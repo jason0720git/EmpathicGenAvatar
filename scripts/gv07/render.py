@@ -142,8 +142,8 @@ def read_frames(path):
     cap.release()
 
 
-def render(k, clip, variant, faces, raw, folder):
-    path = source(k, clip)
+def render(k, clip, variant, faces, raw, folder, *, path=None, schedule=None):
+    path = path or source(k, clip)
     anchors = get_track(path)
     frames = list(read_frames(path))
     assert len(anchors) == len(frames)
@@ -155,6 +155,8 @@ def render(k, clip, variant, faces, raw, folder):
         if variant == "C"
         else (max(0, active[0] - 4), min(116, active[-1] + 6))
     )
+    if schedule:
+        frames, anchors, start, end = schedule(frames, anchors, level)
     x, y, width, angle = assets["portrait"]
     yy, xx = np.mgrid[:640, :512]
     mask = np.clip((0.98 - np.hypot(xx - 257, yy - 222) / 242) / 0.30, 0, 1).astype(
@@ -167,7 +169,7 @@ def render(k, clip, variant, faces, raw, folder):
     for i, face in enumerate(faces):
         stamp = time.perf_counter()
         u = np.clip((i - 25 - start) / (end - start), 0, 1)
-        j = round(u * (len(frames) - 1))
+        j = i if schedule else round(u * (len(frames) - 1))
         ids.append(j)
         img = cv2.resize(frames[j], (432, 768), interpolation=cv2.INTER_LINEAR)
         ax, ay, aw, aa = anchors[j]
@@ -214,6 +216,10 @@ def compare(k, plan, folder):
     for method in "ABC":
         info[method] = render(k, plan[method], method, faces, raw, folder)
     order = order_map()[k]
+    return stack(folder, order, info)
+
+
+def stack(folder, order, info):
     paths = [folder / (m + ".mp4") for m in order]
     cmd = [ff, "-v", "error", "-y"]
     for path in paths:

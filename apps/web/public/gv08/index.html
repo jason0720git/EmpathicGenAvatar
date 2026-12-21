@@ -1,0 +1,46 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>세라 연구실 · 08 대화 제스처</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f5f1;color:#183432;font:16px/1.6 system-ui,sans-serif;word-break:keep-all;margin:0}main{width:min(1160px,94%);margin:20px auto 60px}header,.tools,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}small{letter-spacing:.09em;font-weight:700}a{color:#226358}h1{font-size:clamp(22px,3vw,34px);margin:12px 0}p{margin:6px 0 12px}nav{margin:12px 0}button,select{background:white;border:1px solid #ced8d3;color:inherit;border-radius:12px;padding:8px 16px;cursor:pointer;font:inherit}button[aria-pressed=true],#reveal{background:#174e47;color:#fff}article{max-width:min(100%,110vh);margin:auto}video{display:block;width:100%;aspect-ratio:27/16;border-radius:14px;background:#dad4ce}#labels,.choice{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;gap:6px;margin:10px 0;font-weight:650}#sentence{font-size:1.14rem;font-weight:600;text-align:center;margin:13px 0}.tools{justify-content:center;margin:14px 0}aside{background:#e5ede8;padding:16px;border-radius:14px}#detail{white-space:pre-line}#status{font-size:.88rem;color:#405752}button:focus-visible{outline:3px solid #e9a339}
+@media(max-width:700px){body{font-size:14px}button,select{padding:6px 10px}nav{gap:5px}#labels{font-size:12px}article{max-width:100%}}
+</style>
+<main><header><small>GENAVA VIDEO　/　연구 08　·　AI 생성 영상</small><a href="/?mode=wav_test">대화 테스트로</a></header>
+<h1>어느 움직임이 사람처럼 자연스러운가요?</h1>
+<p>⑦의 두 방식과 ⑧의 새 조합을 비교합니다. 발화마다 순서가 바뀝니다. 손이 올라가는 시점과 말이 끝날 때의 자세를 비교해 보세요.</p>
+<nav aria-label="발화 상황"></nav>
+<article><div id="sentence"></div><div id="labels"></div><video playsinline controls preload="auto"></video>
+<div class="tools"><button id="again">처음부터 재생</button><select aria-label="재생 속도"><option value="1">1배속</option><option value=".5">0.5배속</option><option value=".25">0.25배속</option></select><button id="reveal">방식과 검토 결과 보기</button></div>
+<aside><strong>가장 자연스러운 동작을 선택하세요.</strong><div class="choice"></div>
+<div class="tools"><button id="none">모두 어색함</button><button id="clear">선택 지우기</button></div>
+<div id="status" aria-live="polite"></div><div id="detail"></div></aside></article></main>
+<script>
+const $=q=>document.querySelector(q), video=$('video'), method={A:'⑦ 일상 무작위',B:'⑦ 문맥 선택',C:'⑧ 일상 + 문맥'}
+let rows=[],current,open=false
+function update(){
+ const key='gv08-'+current.hash
+ const vote=localStorage.getItem(key)
+ $('#labels').replaceChildren(...current.order.map((code,i)=>{const t=document.createElement('div');t.textContent=(i+1)+'번'+(open?' · '+method[code]:'');return t}))
+ $('#reveal').textContent=open?'방식 가리기':'방식과 검토 결과 보기'
+ $('#detail').textContent=open?'\n'+current.note+'\n\n'+current.order.map((m,i)=>(i+1)+'번 · '+current.sources[m]).join('\n'):''
+ $('.choice').replaceChildren(...current.order.map((m,i)=>{const b=document.createElement('button');b.textContent=(i+1)+'번 선택';b.setAttribute('aria-pressed',vote===m);b.onclick=()=>{localStorage.setItem(key,m);update()};return b}))
+ $('#none').setAttribute('aria-pressed',vote==='X')
+ $('#none').onclick=()=>{localStorage.setItem(key,'X');update()}
+ $('#clear').onclick=()=>{localStorage.removeItem(key);update()}
+ $('#status').textContent=rows.filter(row=>localStorage.getItem('gv08-'+row.hash)).length+' / '+rows.length+'개 평가 · 이 브라우저에만 저장됩니다. 사전 생성한 비교 영상입니다.'
+}
+function choose(row){
+ current=row;open=false;video.pause();video.src='media/'+row.key+'.mp4';video.playbackRate=+$('select').value
+ $('#sentence').textContent='“'+row.text+'”'
+ for(const b of $('nav').children)b.setAttribute('aria-pressed',b.textContent===row.label)
+ update()
+}
+$('#reveal').onclick=()=>{open=!open;update()}
+$('#again').onclick=()=>{video.currentTime=0;video.play()}
+$('select').onchange=e=>video.playbackRate=+e.target.value
+video.onerror=()=>$('#status').textContent='영상 파일이 없습니다. 연구를 진행한 DEMO PC에서 열어주세요.'
+fetch('media/index.json').then(r=>r.json()).then(data=>{
+ rows=data
+ for(const row of rows){const b=document.createElement('button');b.textContent=row.label;b.onclick=()=>choose(row);$('nav').append(b)}
+ choose(rows[0])
+}).catch(()=>$('#sentence').textContent='이 기기에 ⑦ 비교 자료가 준비되지 않았습니다.')
+</script></html>
