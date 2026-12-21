@@ -1,0 +1,218 @@
+{
+ "s0": [
+  "신청하신 자료를 먼저 보내 드릴게요.",
+  "plain",
+  "neutral",
+  "상냥하게 안내한다."
+ ],
+ "s1": [
+  "그럼 금요일 오후로 정할게요.",
+  "plain",
+  "neutral",
+  "상냥하게 안내한다."
+ ],
+ "s2": [
+  "이제 확인 문자만 기다리시면 돼요.",
+  "plain",
+  "neutral",
+  "상냥하게 안내한다."
+ ],
+ "s3": [
+  "주소는 예전 주소로 할게요.",
+  "plain",
+  "neutral",
+  "상냥하게 안내한다."
+ ],
+ "guest_ash_0": [
+  "네, 알겠습니다.",
+  "plain",
+  "neutral",
+  "부드럽게 맞장구친다."
+ ],
+ "guest_ash_1": [
+  "아니요, 목요일이요.",
+  "plain",
+  "neutral",
+  "자연스럽게 끼어든다."
+ ],
+ "guest_ash_2": [
+  "맞아요.",
+  "plain",
+  "neutral",
+  "부드럽게 맞장구친다."
+ ],
+ "guest_ash_3": [
+  "잠깐만요.",
+  "plain",
+  "neutral",
+  "자연스럽게 끼어든다."
+ ],
+ "guest_ash_4": [
+  "네.",
+  "plain",
+  "neutral",
+  "부드럽게 맞장구친다."
+ ],
+ "guest_ash_5": [
+  "아뇨.",
+  "plain",
+  "neutral",
+  "자연스럽게 끼어든다."
+ ],
+ "guest_ash_6": [
+  "그렇죠, 네.",
+  "plain",
+  "neutral",
+  "부드럽게 맞장구친다."
+ ],
+ "guest_ash_7": [
+  "잠시만요, 질문이 있어요.",
+  "plain",
+  "neutral",
+  "자연스럽게 끼어든다."
+ ],
+ "guest_coral_0": [
+  "네, 알겠습니다.",
+  "plain",
+  "neutral",
+  "부드럽게 맞장구친다."
+ ],
+ "guest_coral_1": [
+  "아니요, 목요일이요.",
+  "plain",
+  "neutral",
+  "자연스럽게 끼어든다."
+ ],
+ "guest_coral_2": [
+  "맞아요.",
+  "plain",
+  "neutral",
+  "부드럽게 맞장구친다."
+ ],
+ "guest_coral_3": [
+  "잠깐만요.",
+  "plain",
+  "neutral",
+  "자연스럽게 끼어든다."
+ ],
+ "guest_coral_4": [
+  "네.",
+  "plain",
+  "neutral",
+  "부드럽게 맞장구친다."
+ ],
+ "guest_coral_5": [
+  "아뇨.",
+  "plain",
+  "neutral",
+  "자연스럽게 끼어든다."
+ ],
+ "guest_coral_6": [
+  "그렇죠, 네.",
+  "plain",
+  "neutral",
+  "부드럽게 맞장구친다."
+ ],
+ "guest_coral_7": [
+  "잠시만요, 질문이 있어요.",
+  "plain",
+  "neutral",
+  "자연스럽게 끼어든다."
+ ],
+ "guest_coral_8": [
+  "아, 네, 이해했어요.",
+  "plain",
+  "neutral",
+  "부드럽게 맞장구친다."
+ ],
+ "guest_coral_9": [
+  "네, 그런데 바꿔 주세요.",
+  "plain",
+  "neutral",
+  "자연스럽게 끼어든다."
+ ],
+ "guest_coral_10": [
+  "응, 듣고 있어요.",
+  "plain",
+  "neutral",
+  "부드럽게 맞장구친다."
+ ],
+ "guest_coral_11": [
+  "저기요, 그건 아니에요.",
+  "plain",
+  "neutral",
+  "자연스럽게 끼어든다."
+ ],
+ "guest_onyx_0": [
+  "네, 알겠습니다.",
+  "plain",
+  "neutral",
+  "부드럽게 맞장구친다."
+ ],
+ "guest_onyx_1": [
+  "아니요, 목요일이요.",
+  "plain",
+  "neutral",
+  "자연스럽게 끼어든다."
+ ],
+ "guest_onyx_2": [
+  "맞아요.",
+  "plain",
+  "neutral",
+  "부드럽게 맞장구친다."
+ ],
+ "guest_onyx_3": [
+  "잠깐만요.",
+  "plain",
+  "neutral",
+  "자연스럽게 끼어든다."
+ ],
+ "guest_onyx_4": [
+  "네.",
+  "plain",
+  "neutral",
+  "부드럽게 맞장구친다."
+ ],
+ "guest_onyx_5": [
+  "아뇨.",
+  "plain",
+  "neutral",
+  "자연스럽게 끼어든다."
+ ],
+ "guest_onyx_6": [
+  "그렇죠, 네.",
+  "plain",
+  "neutral",
+  "부드럽게 맞장구친다."
+ ],
+ "guest_onyx_7": [
+  "잠시만요, 질문이 있어요.",
+  "plain",
+  "neutral",
+  "자연스럽게 끼어든다."
+ ],
+ "guest_onyx_8": [
+  "아, 네, 이해했어요.",
+  "plain",
+  "neutral",
+  "부드럽게 맞장구친다."
+ ],
+ "guest_onyx_9": [
+  "네, 그런데 바꿔 주세요.",
+  "plain",
+  "neutral",
+  "자연스럽게 끼어든다."
+ ],
+ "guest_onyx_10": [
+  "응, 듣고 있어요.",
+  "plain",
+  "neutral",
+  "부드럽게 맞장구친다."
+ ],
+ "guest_onyx_11": [
+  "저기요, 그건 아니에요.",
+  "plain",
+  "neutral",
+  "자연스럽게 끼어든다."
+ ]
+}

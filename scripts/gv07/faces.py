@@ -7,7 +7,7 @@ from pathlib import Path
 api = "empathic-avatar-api-1"
 import sys
 
-study = "gv13" if "--gv13" in sys.argv else "gv12" if "--gv12" in sys.argv else "gv11" if "--gv11" in sys.argv else "gv07"
+study = "gv14" if "--gv14" in sys.argv else "gv13" if "--gv13" in sys.argv else "gv12" if "--gv12" in sys.argv else "gv11" if "--gv11" in sys.argv else "gv07"
 root = Path("artifacts") / study
 cases = json.loads((Path("scripts") / study / "cases.json").read_bytes())
 script = r"""
