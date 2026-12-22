@@ -1,0 +1,63 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>세라 · 얼굴 연구 01</title>
+<style>
+*{box-sizing:border-box}body{background:#f7f6f0;color:#183631;font:16px/1.6 system-ui,sans-serif;max-width:1120px;margin:auto;padding:28px}header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid #c7d3ca;padding-bottom:16px}main{display:grid;grid-template-columns:1fr 1.08fr;gap:5%;align-items:start;margin-top:30px}figure{margin:0}img,video{display:block;width:100%;background:#d7d5cf;border-radius:16px}img{clip-path:inset(4% 0 0 round 12px)}h1{font-size:28px;line-height:1.35;margin:8px 0 18px}h2{font-size:19px}button,select{border:1px solid #b4c5bc;border-radius:10px;padding:9px 12px;color:inherit;background:#fff;font:inherit;cursor:pointer}button[aria-pressed=true]{background:#145348;color:white;border-color:#145348}button:hover{border-color:#145348}nav{justify-content:start}small,figcaption{color:#45635b}figcaption{font-size:14px;margin-top:12px}a{color:#146355}input[type=range],audio{width:100%;accent-color:#145348}#emotions{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:15px 0}blockquote{margin:16px 0 4px;font-size:21px;font-weight:600}#channels{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}#channels button{font-size:14px;padding:5px}#number{font-variant-numeric:tabular-nums}footer{margin-top:36px;border-top:1px solid #c7d3ca;padding-top:14px}details{margin-top:14px}summary{cursor:pointer}details a{margin-right:18px} [hidden]{display:none!important}
+@media(max-width:740px){body{padding:14px}main{display:block;margin-top:14px}figure{max-width:320px;margin:auto}h1{font-size:21px}button,select{font-size:14px;padding:7px}#emotions{grid-template-columns:repeat(3,1fr)}}
+</style>
+<header><strong>GENAVA　/　FACE 01</strong><nav><button id="talk" aria-pressed="true">감정 발화</button><button id="rig" aria-pressed="false">부위별 제어</button><a href="/?mode=rig&rig=cog">실시간 제어실 ↗</a></nav></header>
+<main><figure><video controls playsinline preload="metadata"></video><img hidden alt="세라 얼굴 제어 실측 이미지"><figcaption id="caption">DEMO에서 실험 자료를 불러오는 중입니다.</figcaption></figure>
+<section id="speech"><small>세라　·　합성 음성 36개</small><h1>같은 얼굴, 다른 감정</h1>
+<nav id="samples"><button data-set="0">공통 문장</button><button data-set="1">상황 A</button><button data-set="2">상황 B</button></nav>
+<div id="emotions"></div><blockquote id="text"></blockquote><small id="info"></small>
+<p id="ab"><label><input type="checkbox" id="plain"> 같은 음성에 중립 정책 적용</label></p>
+<div class="line"><h2>원본 음성</h2><a id="download" download>WAV 저장</a><a href="media/face01-wav.zip" download>36개 ZIP</a></div><audio controls></audio>
+<small>감정 이름은 합성 지시입니다. 발화 영상에는 앞뒤로 약 1초의 여유가 있습니다. 상황 A의 기쁨·분노·슬픔·놀람은 중립 정책과 비교할 수 있습니다.</small></section>
+<section id="control" hidden><details id="seq"><summary>12초 연속 제어 재생 · 고개 → 시선 → 눈 → 미소</summary><video id="sweep" controls muted playsinline preload="none" src="media/sweep.mp4"></video><small>측정한 프레임을 25fps로 배열한 무음 시험입니다. 실시간 속도 측정은 아닙니다.</small></details><small>17개 입력　·　세라 한 인물</small><h1>어느 부위가 따라 움직이나요?</h1>
+<nav><button id="cog" aria-pressed="true">인물 보정</button><button id="classic" aria-pressed="false">기본</button><button id="reset">0으로</button></nav>
+<div id="channels"></div><div class="line"><strong id="title"></strong><output id="number"></output></div>
+<input type="range" aria-label="제어값" id="slider" max="8" min="0" value="0"><p id="reading"></p>
+<small>각 값에서 직접 렌더링한 정지 이미지입니다. 기본은 반 단계, 인물 보정은 ⅛ 단계입니다. 여러 값을 함께 적용하려면 실시간 제어실을 여세요.</small></section></main>
+<footer><small>DEMO 연구용 · AI 생성 영상 · 전신 연구 일시 중단</small><details><summary>이전 ①~⑮ 아카이브</summary><a href="media/archive-01-15.zip" download>연구 보고서 ZIP</a><a href="/gv08/index.html">⑧ 손동작</a><a href="/gv14/index.html">⑭ 말차례</a><a href="/gv15/index.html">⑮ 고정 대조</a><a href="https://github.com/jason0720git/EmpathicGenAvatar/blob/main/docs/archive-body-01-15.md">전체 기록</a></details></footer>
+<script>
+const $=s=>document.querySelector(s),v=$('video'),a=$('audio'),img=$('img'),sl=$('#slider')
+let rows,controls,group=1,key='joy',mode='cog',axis=0
+const names=['안쪽 눈썹','바깥 눈썹 L','바깥 눈썹 R','눈썹 내리기','미간 모으기','눈 크게','눈 가늘게','볼 수축','입꼬리 올리기','입꼬리 내리기','보조개','양눈 감기','시선 좌우','시선 상하','고개 좌우','고개 상하','고개 기울기']
+function press(el,on){el.setAttribute('aria-pressed',String(on))}
+function buttons(box,list,fn){list.forEach((name,i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>fn(i);$(box).append(b)})}
+function stop(){v.pause();a.pause();$("#sweep").pause()}
+function show(reset=true){
+ stop();let row=rows.find(r=>r.id===key+group)
+ if(reset)$('#plain').checked=false
+ $('#ab').hidden=!row.plain
+ const plain=row.plain&&$('#plain').checked
+ let pos=reset?0:v.currentTime
+ v.onloadedmetadata=()=>{if(pos)v.currentTime=pos}
+ v.src='media/'+row.id+(plain?'_plain':'')+'.mp4'
+ a.src='media/'+row.id+'.wav';$('#download').href=a.src
+ $('#text').textContent=row.text;$('#info').textContent=row.label+' · '+row.duration+'초 · '+(plain?'plain / neutral':row.stance+' / '+row.expression)
+ $('#caption').textContent='Ditto · 어깨 위 원본 렌더 · '+(plain?'중립 정책':'표정 정책')
+ for(let b of $('#samples').children)press(b,+b.dataset.set===group)
+ for(let b of $('#emotions').children)press(b,b.textContent===row.label)
+}
+function draw(){
+ let c=controls[axis],val=+sl.value
+ img.src='media/'+mode+'-'+(val?c.key+'_'+val:'zero')+'.jpg'
+ $('#title').textContent=names[axis];$('#number').textContent=axis>=14?val/8*[12,10,6][axis-14]+'°':(val/8).toFixed(3)
+ $('#caption').textContent='입력 한 개만 적용 · '+c.key+' · 무발화'
+ $('#reading').textContent='최대 양의 입력에서 '+(axis>=14?'추정 각도 변화 ':axis>=12?'홍채 이동량 / 눈 너비 ':axis===4?'눈썹 간격 지표 변화 ':'표정 추정값 변화 ')+c[mode].at(-1)+(axis>=14?'° (측정기 좌표)':'')
+ Array.from($('#channels').children).forEach((b,i)=>press(b,i===axis))
+}
+function select(i){axis=i;sl.min=i>=12?-8:0;sl.value=0;draw()}
+function tab(rig){stop();v.hidden=$('#speech').hidden=rig;img.hidden=$('#control').hidden=!rig;press($('#rig'),rig);press($('#talk'),!rig);rig?draw():show()}
+fetch('media/index.json').then(r=>r.json()).then(data=>{
+ rows=data.rows;controls=data.controls
+ const list=rows.filter(r=>r.id.endsWith('0'))
+ buttons('#emotions',list.map(r=>r.label),i=>{key=list[i].id.slice(0,-1);show()})
+ buttons('#channels',names,select)
+ for(let b of $('#samples').children)b.onclick=()=>{group=+b.dataset.set;show()}
+ for(let m of ['classic','cog'])$('#'+m).onclick=()=>{mode=m;sl.step=m==='cog'?1:4;sl.value=Math.round(+sl.value/+sl.step)*+sl.step;press($('#cog'),m==='cog');press($('#classic'),m==='classic');draw()}
+ $('#reset').onclick=()=>select(axis);sl.oninput=draw;$('#plain').onchange=()=>show(false)
+ $('#talk').onclick=()=>tab(false);$('#rig').onclick=()=>tab(true)
+ $("#seq").ontoggle=()=>{if(!$("#seq").open)$("#sweep").pause()};v.onplay=()=>a.pause();a.onplay=()=>v.pause();show()
+}).catch(()=>$('#caption').textContent='연구 자료가 생성된 DEMO PC에서 열어 주세요.')
+</script></html>

@@ -1425,15 +1425,18 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
       </section>
       {wavTest ? <aside className="wav-test-panel">
         <h3>WAV 표정 테스트</h3>
-        {avatar.id === 'demo-seoyeon' && <a href="/gv15/index.html" target="_blank" rel="noreferrer">⑮ 하체 고정 · 감정 WAV 비교 ↗</a>}
-        {avatar.id === 'demo-seoyeon' && <a href="/gv14/index.html" target="_blank" rel="noreferrer">⑭ 한국어 인식과 전신 반응 ↗</a>}
-        {avatar.id === 'demo-seoyeon' && <a href="/gv13/index.html" target="_blank" rel="noreferrer">⑬ 음성 반응과 경청 비교 ↗</a>}
-        {avatar.id === 'demo-seoyeon' && <a href="/gv12/index.html" target="_blank" rel="noreferrer">⑫ 맞장구와 말차례 비교 ↗</a>}
-        {avatar.id === 'demo-seoyeon' && <a href="/gv11/index.html" target="_blank" rel="noreferrer">⑪ 긴 대화와 발 디딤 비교 ↗</a>}
-        {avatar.id === 'demo-seoyeon' && <a href="/gv09/index.html" target="_blank" rel="noreferrer">⑨·⑩ 실측 동작과 하체 비교 ↗</a>}
-        {avatar.id === 'demo-seoyeon' && <a href="/gv08/index.html" target="_blank" rel="noreferrer">⑧ 자연스러운 대화 동작 비교 ↗</a>}
-        {avatar.id === 'demo-seoyeon' && <a href="/gv07/index.html" target="_blank" rel="noreferrer">⑦ 감정별 세 가지 제스처 비교 ↗</a>}
-        {avatar.id === 'demo-seoyeon' && <a href="/gv06/index.html" target="_blank" rel="noreferrer">⑥ 실사 전신 영상 비교 ↗</a>}
+        {avatar.id === 'demo-seoyeon' && <><a href="/face01/index.html" target="_blank" rel="noreferrer">얼굴 ① · 감정 음성 및 표정 제어 ↗</a>
+        <details><summary>이전 연구 ①~⑮ 아카이브</summary>
+        <a style={{display:"block"}} href="/gv15/index.html" target="_blank" rel="noreferrer">⑮ 하체 고정 · 감정 WAV 비교 ↗</a>
+        <a style={{display:"block"}} href="/gv14/index.html" target="_blank" rel="noreferrer">⑭ 한국어 인식과 전신 반응 ↗</a>
+        <a style={{display:"block"}} href="/gv13/index.html" target="_blank" rel="noreferrer">⑬ 음성 반응과 경청 비교 ↗</a>
+        <a style={{display:"block"}} href="/gv12/index.html" target="_blank" rel="noreferrer">⑫ 맞장구와 말차례 비교 ↗</a>
+        <a style={{display:"block"}} href="/gv11/index.html" target="_blank" rel="noreferrer">⑪ 긴 대화와 발 디딤 비교 ↗</a>
+        <a style={{display:"block"}} href="/gv09/index.html" target="_blank" rel="noreferrer">⑨·⑩ 실측 동작과 하체 비교 ↗</a>
+        <a style={{display:"block"}} href="/gv08/index.html" target="_blank" rel="noreferrer">⑧ 자연스러운 대화 동작 비교 ↗</a>
+        <a style={{display:"block"}} href="/gv07/index.html" target="_blank" rel="noreferrer">⑦ 감정별 세 가지 제스처 비교 ↗</a>
+        <a style={{display:"block"}} href="/gv06/index.html" target="_blank" rel="noreferrer">⑥ 실사 전신 영상 비교 ↗</a>
+        </details></>}
         {wavRig&&<><p>SERA 제어실에서 조절한 얼굴·눈·머리 값을 매 발화에 적용합니다. 자동 머리 움직임은 꺼지고 입 모양은 계속 음성을 따릅니다.</p>
           <button disabled={state!=='ready'} className="secondary-button" onClick={clearRig}>기본 감정 선택으로 복귀</button></>}
         <p className="wav-filename">marin_gpt-4o-mini-tts_1x_2026-09-18T04_03_21-696Z.wav</p>

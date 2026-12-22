@@ -7,9 +7,16 @@ from pathlib import Path
 api = "empathic-avatar-api-1"
 import sys
 
-study = "gv15" if "--gv15" in sys.argv else "gv14" if "--gv14" in sys.argv else "gv13" if "--gv13" in sys.argv else "gv12" if "--gv12" in sys.argv else "gv11" if "--gv11" in sys.argv else "gv07"
+study = "face01" if "--face01" in sys.argv else "gv15" if "--gv15" in sys.argv else "gv14" if "--gv14" in sys.argv else "gv13" if "--gv13" in sys.argv else "gv12" if "--gv12" in sys.argv else "gv11" if "--gv11" in sys.argv else "gv07"
 root = Path("artifacts") / study
 cases = json.loads((Path("scripts") / study / "cases.json").read_bytes())
+if study == "face01":
+    for k in ("joy1","sad1","shock1","anger1"):
+        alt=k+"_plain"
+        folder=root/alt
+        folder.mkdir(exist_ok=True)
+        (folder/"voice.wav").write_bytes((root/k/"voice.wav").read_bytes())
+        cases[alt]=[cases[k][0],"plain","neutral",""]
 script = r"""
 import asyncio,os,httpx,websockets,struct,json,uuid
 from pathlib import Path
