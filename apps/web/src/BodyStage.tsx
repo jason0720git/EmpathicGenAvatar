@@ -8,33 +8,21 @@ type Take={fps:number;anchors:Anchor[]}
 type Assets={portrait:Anchor;master:Anchor;clips:Record<string,Take>}
 type Player={video:HTMLVideoElement;track:Take;key:string}
 
-function anchorAt({track,video}:Player):Anchor {
-  const {fps,anchors}=track
-  const i=Math.max(0,Math.min(anchors.length-1,Math.floor(video.currentTime*fps)))
-  return anchors[i]
-}
-
-function mix(a:Anchor,b:Anchor,t:number):Anchor {
-  return a.map((v,i)=>v+(b[i]-v)*t) as Anchor
-}
-
 function smooth(t:number){
   const x=Math.max(0,Math.min(1,t))
   return x*x*(3-2*x)
 }
 
-// Render the actual Ditto output over the matching generated take, registered
-// in the eye coordinate frame. Keep the portrait's own head motion, blink,
-// gaze and speech. Only position, rotation and uniform camera scale change.
+// Fixed silhouette. Composite only the inner face, never a second hairline.
 function faceLayer(registration:Anchor) {
   const face=document.createElement('canvas')
   face.width=512
   face.height=640
   const c=face.getContext('2d')!
   const [x,y,width,angle]=registration
-  const mask=c.createRadialGradient(257,222,0,257,222,242)
+  const mask=c.createRadialGradient(263,254,0,263,254,133)
   mask.addColorStop(0,'black')
-  mask.addColorStop(.68,'black')
+  mask.addColorStop(.69,'black')
   mask.addColorStop(.98,'transparent')
   return (ctx:CanvasRenderingContext2D,frame:HTMLCanvasElement,anchor:Anchor,w:number,h:number)=>{
     c.globalCompositeOperation='copy'
@@ -80,7 +68,7 @@ export default function BodyStage({mode,clock,idle,live,wavTest}:{
       await master.decode()
       if(signal.aborted)return
       for(const [key,track] of Object.entries(assets.clips)){
-        if(mode==='idle'&&key!=='idle')continue
+        if(mode==='idle'||key==='idle')continue
         const video=document.createElement('video')
         video.muted=true
         video.playsInline=true
@@ -90,8 +78,6 @@ export default function BodyStage({mode,clock,idle,live,wavTest}:{
         video.onerror=()=>{if(!signal.aborted)setNote('일부 동작 영상을 불러오지 못했습니다.')}
         players.push({video,track,key})
       }
-      const breathing=players.find(p=>p.key==='idle')
-      if(breathing)void play(breathing)
       const drawFace=faceLayer(assets.portrait)
       const ctx=output.getContext('2d',{alpha:false})!
       const edges=document.createElement('canvas')
@@ -99,6 +85,8 @@ export default function BodyStage({mode,clock,idle,live,wavTest}:{
       edges.height=24
       const edgeCtx=edges.getContext('2d')!
       const gesture=new GestureClock()
+      const arms=document.createElement('canvas')
+      const layer=arms.getContext('2d')!
       let busy=false,failedTurn=-1,profile:GestureProfile|undefined
       const fallback='동작 예측 서버 연결 실패 · 음성 강세로 재생 중'
       if(mode==='learned'&&wavTest){
@@ -147,7 +135,7 @@ export default function BodyStage({mode,clock,idle,live,wavTest}:{
         prev=now
         if(mode==='learned')requestMotion()
         if(action?.video.ended||action?.video.error)action=undefined
-        const available=players.filter(p=>p!==breathing&&p.video.readyState>=2&&!p.video.error)
+        const available=players.filter(p=>p.video.readyState>=2&&!p.video.error)
         const {begin,speed,predicted}=gesture.update(mode,clock.current,playing,dt,available.map(p=>p.key),!!action,profile)
         if(begin){
           const selected=available.find(p=>p.key===begin)!
@@ -164,7 +152,7 @@ export default function BodyStage({mode,clock,idle,live,wavTest}:{
         const side=(target-w)/2
         ctx.save()
         ctx.translate(side,0)
-        let anchor=assets.master
+        const anchor=assets.master
         function paint(source:HTMLVideoElement|HTMLImageElement,alpha:number){
           ctx.globalAlpha=alpha
           const width=source instanceof HTMLVideoElement?source.videoWidth:source.naturalWidth
@@ -177,10 +165,7 @@ export default function BodyStage({mode,clock,idle,live,wavTest}:{
           }
           ctx.drawImage(source,0,0,w,h)
         }
-        if(breathing&&breathing.video.readyState>=2){
-          paint(breathing.video,1)
-          anchor=anchorAt(breathing)
-        }else paint(master,1)
+        paint(master,1)
         let weight=0
         if(action&&action.video.readyState>=2){
           const {video}=action
@@ -188,8 +173,20 @@ export default function BodyStage({mode,clock,idle,live,wavTest}:{
           // Generated takes start/end at rest. Finish the actual gesture
           // even when the last phoneme or a user interruption comes early.
           weight=smooth(Math.min(video.currentTime,video.duration-video.currentTime)/.23)
-          paint(video,weight)
-          anchor=mix(anchor,anchorAt(action),weight)
+          // The standing plate owns the crown, neckline, legs and shoes.
+          if(arms.width!==w||arms.height!==h){arms.width=w;arms.height=h}
+          layer.globalCompositeOperation='copy'
+          layer.drawImage(video,0,0,w,h)
+          layer.globalCompositeOperation='destination-in'
+          const fade=layer.createLinearGradient(0,0,0,h)
+          fade.addColorStop(.178,'transparent')
+          fade.addColorStop(.226,'black')
+          fade.addColorStop(.57,'black')
+          fade.addColorStop(.60,'transparent')
+          layer.fillStyle=fade
+          layer.fillRect(0,0,w,h)
+          ctx.globalAlpha=weight
+          ctx.drawImage(arms,0,0)
         }
         ctx.globalAlpha=1
         drawFace(ctx,frame,anchor,w,h)

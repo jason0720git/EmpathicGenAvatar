@@ -1,0 +1,27 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>세라 ⑮ · 하체 고정 기준</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#173a33;font:16px/1.65 system-ui,sans-serif}main{max-width:940px;margin:auto;padding:4vh 20px;display:grid;grid-template-columns:1fr 1.1fr;align-items:center;gap:5vw}video{width:100%;max-height:90vh;background:#ddd8d4;border-radius:12px}h1{line-height:1.25;margin:.5em 0}nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}button,a{color:inherit;font:inherit}button{background:transparent;border:1px solid #8ca49c;padding:10px;border-radius:9px;cursor:pointer}button[aria-pressed=true]{background:#145445;color:white}p{margin:20px 0}small{color:#49675e}audio{width:100%}footer{margin-top:24px;font-size:14px} @media(max-width:680px){main{display:block;padding:12px}video{max-height:48vh}h1{font-size:22px}p{margin:10px 0}}
+</style>
+<main><video controls playsinline preload="auto" aria-label="세라 하체 고정 기준 영상"></video>
+<section><small>GENAVA VIDEO　/　15　·　사전 점검</small>
+<h1>같은 문장, 여섯 가지 감정</h1>
+<p>“아, 이제 어떻게 된 건지 알겠어요.”</p>
+<nav aria-label="감정 선택"></nav>
+<p>하체와 머리 외곽을 고정했습니다. 팔 동작은 모두 같고, 소리가 강해지는 시점에 맞춰 시작 시간만 바뀝니다.</p>
+<p><strong id="label"></strong> · 합성 음성 원본 <a download id="file">WAV 저장</a></p><audio controls preload="metadata"></audio>
+<footer>감정은 음성 생성 시 요청한 표현입니다. 영상은 ⑧의 한 손 동작을 사용한 비교용 기준입니다. <a href="/gv08/index.html">⑧ 원본 비교</a></footer></section></main>
+<script>
+const v=document.querySelector('video'),a=document.querySelector('audio'),nav=document.querySelector('nav')
+function select(key,label){
+ v.pause();a.pause()
+ v.src='media/'+key+'.mp4';a.src='media/'+key+'.wav'
+ document.querySelector('#file').href=a.src
+ document.querySelector('#label').textContent=label
+ for(const b of nav.children)b.setAttribute('aria-pressed',b.dataset.key===key)
+}
+for(const [key,label] of Object.entries({calm:'담담함',happy:'기쁨',care:'걱정',sorry:'미안함',surprise:'놀람',relief:'안도'})){
+ const b=document.createElement('button');b.dataset.key=key;b.textContent=label;b.onclick=()=>select(key,label);nav.append(b)
+}
+v.onplay=()=>a.pause();a.onplay=()=>v.pause();select('calm','담담함')
+</script></html>
