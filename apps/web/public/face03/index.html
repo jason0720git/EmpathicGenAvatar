@@ -1,0 +1,68 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>세라 · 두 가지 움직임</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:24px;max-width:1140px;background:#f7f6f0;color:#173d36;font:16px/1.6 system-ui,sans-serif}
+nav,header,.pair,.selects,.bar{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+a{color:#166550}nav{font-size:14px}h1{letter-spacing:-.055em;font-size:clamp(23px,4vw,36px);margin:18px 0 6px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 275px;gap:24px;margin-top:14px}
+article{min-width:0}.pair{gap:0;overflow:hidden;border-radius:16px 16px 0 0;color:white;background:#244942}
+.pair strong{width:50%;text-align:center;padding:10px 0}.pair strong+strong{background:#126e60}
+video{display:block;width:100%;aspect-ratio:1024/544;background:#1e2f2b;border-radius:0 0 16px 16px}
+button,select{font:inherit;color:inherit;cursor:pointer;padding:8px 12px;border:1px solid #baccc3;border-radius:10px;background:#fff}
+button[aria-pressed=true],#play{background:#146754;color:white;border-color:#146754}
+button:hover{border-color:#146754}#emotions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:14px 0}
+aside{background:#eeeee5;padding:16px;border-radius:16px}select{width:100%}small,p{color:#4e655e}p{margin:9px 0}
+.bar{margin-top:12px}.bar select{width:auto}#line{font-weight:600;font-size:19px;margin:10px 0}
+#numbers{font-variant-numeric:tabular-nums}details{margin-top:12px}summary{cursor:pointer}
+@media(max-width:790px){body{padding:12px}main{grid-template-columns:1fr;gap:10px}#emotions{grid-template-columns:repeat(4,1fr)}button,select{padding:7px;font-size:14px}.pair{font-size:13px}aside{padding:10px}}
+</style>
+<nav><b>GenAva-Video　/　얼굴 ③</b><a href="../face01/steer.html">② STEER 모션 그래프 ↗</a></nav>
+<header><h1>세라의 대화 움직임 비교</h1><a href="../face01/index.html">① 표정 실험실</a></header>
+<p>한 음성으로 동시에 재생합니다. 오른쪽은 Ditto가 그린 세라에 STEER의 고개와 시선 움직임을 더했습니다.</p>
+<main><article>
+<div class="pair"><strong>A　기존 Ditto</strong><strong>B　Ditto + STEER</strong></div>
+<video controls playsinline preload="auto" aria-label="세라 동일 음성 좌우 비교"></video>
+<div class="bar"><button id="play">처음부터 재생</button><label><input id="loop" type="checkbox"> 반복</label>
+<select id="rate" aria-label="재생 속도"><option value="1">1배속</option><option value=".5">0.5배속</option><option value=".25">0.25배속</option></select>
+<button id="next">다음 발화 →</button></div>
+<div id="line" aria-live="polite"></div>
+<div id="numbers"></div>
+<details><summary>비교 방법과 한계</summary><p>두 영상 모두 같은 세라 이미지, 한국어 WAV, 눈 깜빡임 시드와 SERA 표정 정책을 사용합니다. STEER의 턱과 입술 계수는 사용하지 않았습니다. 고개 수치는 영상에서 추정한 5~95백분위 범위입니다. 사람과의 일치율을 뜻하지 않습니다.</p></details>
+</article>
+<aside><label for="set">발화 상황</label><select id="set"><option value="1">상황 문장 A</option><option value="2">상황 문장 B</option><option value="0">공통 문장</option></select>
+<div id="emotions"></div><label for="version">오른쪽 움직임</label>
+<select id="version"><option value="fit">보정 적용</option><option value="wide">초기 강도</option></select>
+<p id="info"></p><small>초기 강도는 공통 문장 중 기쁨·슬픔·놀람에서 비교할 수 있습니다.</small></aside></main>
+<script>
+const $=s=>document.querySelector(s),v=$('video'),set=$('#set'),mode=$('#version')
+fetch('media/index.json').then(r=>r.json()).then(({rows,labels})=>{
+let key=new URLSearchParams(location.search).get('clip')
+if(!Object.hasOwn(rows,key))key='joy1'
+let emotion=key.slice(0,-1)
+set.value=key.slice(-1)
+function change(start=false){
+ key=emotion+set.value
+ const row=rows[key]
+ mode.options[1].disabled=!row.wide
+ if(!row.wide)mode.value='fit'
+ const m=row[mode.value]
+ for(const b of $('#emotions').children)b.setAttribute('aria-pressed',String(b.dataset.key===emotion))
+ $('#line').textContent=labels[emotion]+'　“'+row.text+'”'
+ $('#info').textContent='STEER 조건 · '+row.exp+' / 25 fps'
+ const deg=x=>x.map(n=>n.toFixed(1)+'°').join(' → ')
+ $('#numbers').textContent='고개 상하 '+deg(m.pitch)+'　 좌우 '+deg(m.yaw)
+ history.replaceState(null,'','?clip='+key)
+ v.src='media/'+key+'-'+mode.value+'.mp4'
+ v.defaultPlaybackRate=Number($('#rate').value)
+ v.playbackRate=v.defaultPlaybackRate
+ if(start)v.play().catch(()=>{})
+}
+for(const [k,label] of Object.entries(labels)){const b=document.createElement('button');b.textContent=label;b.dataset.key=k;b.onclick=()=>{emotion=k;change(true)};$('#emotions').append(b)}
+mode.onchange=set.onchange=()=>change(true)
+$('#rate').onchange=e=>{v.playbackRate=Number(e.target.value)}
+$('#loop').onchange=e=>{v.loop=e.target.checked}
+$('#play').onclick=()=>{v.currentTime=0;v.play()}
+$('#next').onclick=()=>{const a=Object.keys(labels);emotion=a[(a.indexOf(emotion)+1)%a.length];change(true)}
+change()
+}).catch(()=>{$('#line').textContent='DEMO의 로컬 비교 자료가 필요합니다.'})
+</script></html>

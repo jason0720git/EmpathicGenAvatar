@@ -2,6 +2,12 @@
 
 2026-12-22 · [ResearchHub](https://github.com/jason0720git/ResearchHub/blob/main/프로젝트/GenAva-Video.md) · [어깨 위 실험실](http://localhost:4173/face01/index.html) · [실시간 복합 제어](http://localhost:4173/?mode=rig&rig=cog)
 
+## 얼굴 ③ · face03 · 오프라인 후보
+
+[동일 WAV 영상 36쌍](http://localhost:4173/face03/index.html) · [재생 검토와 판정](face03.md)
+
+STEER 감정 조건에서 목과 눈의 시간 변화만 이식했다. 입·표정과 눈꺼풀은 기존 정책을 유지한다. 24개 고정 검증에서 회전 범위가 늘었으나 순간 회전량도 커졌다. 다음 질문은 짧은 강조·쉼·발화 종료에서 고개 속도와 시선 목표를 자연스럽게 유지할 수 있는가다. 전신 보류와 Unity 참조 금지를 유지한다.
+
 ## 얼굴 ② · face02 · 운영 유지
 
 [실험 기록](face02.md) · [한국어 36개 모션 비교](http://localhost:4173/face01/steer.html)
