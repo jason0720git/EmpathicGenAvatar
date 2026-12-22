@@ -1425,7 +1425,7 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
       </section>
       {wavTest ? <aside className="wav-test-panel">
         <h3>WAV 표정 테스트</h3>
-        {avatar.id === 'demo-seoyeon' && <><a href="/face01/index.html" target="_blank" rel="noreferrer">얼굴 ① · 감정 음성 및 표정 제어 ↗</a>
+        {avatar.id === 'demo-seoyeon' && <><a href="/face04/index.html" target="_blank" rel="noreferrer">얼굴 ④ · K04 대화 비교 ↗</a><a href="/face01/index.html" target="_blank" rel="noreferrer">얼굴 ① · 감정 음성 및 표정 제어 ↗</a>
         <details><summary>이전 연구 ①~⑮ 아카이브</summary>
         <a style={{display:"block"}} href="/gv15/index.html" target="_blank" rel="noreferrer">⑮ 하체 고정 · 감정 WAV 비교 ↗</a>
         <a style={{display:"block"}} href="/gv14/index.html" target="_blank" rel="noreferrer">⑭ 한국어 인식과 전신 반응 ↗</a>

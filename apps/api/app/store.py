@@ -22,7 +22,7 @@ DEFAULT_AVATARS = (
         "차분하고 명료하게 대화하는 AI 생성 한국어 데모 아바타",
     ),
     (
-        "demo-seoyeon", "default-sera-counselor.png", "세라 · 상담사",
+        "demo-seoyeon", "sera-k04-neutral.png", "세라 · 상담사",
         "차분하게 경청하고 상황에 맞춰 따뜻하게 반응하는 AI 생성 아바타",
     ),
     (
@@ -106,6 +106,9 @@ class Store:
                     ),
                 )
                 if avatar_id == "demo-seoyeon":
+                    previous = upload_dir / "default-sera-counselor.png"
+                    if not previous.exists():
+                        shutil.copyfile(bundled_asset.with_name(previous.name), previous)
                     # Also make the frozen study portrait available on a clean install.
                     archive = upload_dir / "default-korean-idol-woman-avatar.png"
                     if not archive.exists():
@@ -228,7 +231,7 @@ class Store:
 
     def _avatar(self, row: sqlite3.Row) -> AvatarOut:
         quality = ImageQuality.model_validate(json.loads(row["quality_json"])) if row["quality_json"] else None
-        revision = "?v=sera-c4423332" if row["id"] == "demo-seoyeon" else ""
+        revision = "?v=sera-25e0ca47" if row["id"] == "demo-seoyeon" else ""
         return AvatarOut(
             id=row["id"],
             name=row["name"],

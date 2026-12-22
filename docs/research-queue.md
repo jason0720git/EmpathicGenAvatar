@@ -2,6 +2,12 @@
 
 2026-12-22 · [ResearchHub](https://github.com/jason0720git/ResearchHub/blob/main/프로젝트/GenAva-Video.md) · [어깨 위 실험실](http://localhost:4173/face01/index.html) · [실시간 복합 제어](http://localhost:4173/?mode=rig&rig=cog)
 
+## 얼굴 ④ · face04 · K04 기본 인물
+
+[비교 7쌍](http://localhost:4173/face04/index.html) · [평가](face04.md)
+
+이후 실험 기본은 세라 K04 중립본(sera-k04-neutral.png). 원본 K01·02·04·06·07은 keep-K 번호로 보관한다. 이전 비교의 입력은 동결한다. STEER 추가 제어는 보류한다. ⑤ 후보는 말끝 복귀, 시선 목표, 합성 후 회전 급변, 동시 실행 지연이다.
+
 ## 얼굴 ③ · face03 · 오프라인 후보
 
 [동일 WAV 영상 36쌍](http://localhost:4173/face03/index.html) · [재생 검토와 판정](face03.md)

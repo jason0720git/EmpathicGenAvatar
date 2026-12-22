@@ -28,6 +28,8 @@ def test_bundled_sera_replaces_the_stored_seoyeon_without_changing_identity(tmp_
                            (str(archived), key))
     store.initialize()
     sera = store.get_avatar(key)
+    assert store.get_source_path(key).name == 'sera-k04-neutral.png'
+    assert (archived.parent / 'default-sera-counselor.png').exists()
     assert sera.name.startswith('세라') and sera.created_at == created
     assert sera.source_url.startswith(f'/api/assets/{key}?v=')
     assert store.get_source_path(key).read_bytes() != original == archived.read_bytes()
