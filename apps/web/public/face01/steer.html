@@ -1,0 +1,29 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>얼굴 ② · STEER 모션 실험</title>
+<style>body{font:16px/1.65 system-ui;color:#183631;background:#f7f6f0;max-width:850px;margin:4vh auto;padding:18px}a,b{color:#046856}select,audio{width:100%;padding:8px 0;font:inherit}canvas{width:100%;background:white;border-radius:10px}em{color:#a4491e;font-style:normal}h2{font-size:17px;margin-bottom:5px}p{max-width:68ch}</style>
+<a href="./index.html">← 얼굴 ① 실험실</a><h1>② STEER · 한국어 발화</h1>
+<p>같은 음성에서 명령만 바꾼 결과입니다. 25fps 모션의 회전 벡터 성분을 도 단위로 표시합니다. 실제 세라 영상이나 사람의 정답 궤적은 아닙니다.</p>
+<select aria-label="발화"></select><audio controls></audio>
+<h2>눈 가로 회전　<b>응시</b> / <em>회피</em></h2><canvas width="850" height="145"></canvas>
+<h2>목 상하 회전　<b>정지 지시</b> / <em>끄덕임</em></h2><canvas width="850" height="145"></canvas>
+<h2>목 좌우 회전　<b>정지 지시</b> / <em>가로젓기</em></h2><canvas width="850" height="145"></canvas>
+<p>회피에는 공식 후처리로 최대 −14.32°가 더해집니다. 목 회전에는 평활화가 적용됩니다. 그래프마다 세로축 범위가 다릅니다.</p>
+<script>
+const menu=document.querySelector('select'),audio=document.querySelector('audio')
+fetch('media/steer.json').then(r=>r.json()).then(data=>{
+for(const [k,v] of Object.entries(data))menu.add(new Option(v.label,k))
+function draw(){
+ const s=data[menu.value].series
+ document.querySelectorAll('canvas').forEach((c,i)=>{
+ const ctx=c.getContext('2d'),pair=[[s.contact57,s.avert57],[s.still53,s.nod53],[s.still54,s.shake54]][i]
+ const limit=Math.max(5,Math.ceil(Math.max(...pair.flat().map(Math.abs))))
+ ctx.clearRect(0,0,850,145);ctx.fillStyle='#52655e';ctx.font='16px system-ui'
+ ctx.fillText(limit+'°',6,19);ctx.fillText('−'+limit+'°',6,137);ctx.fillRect(50,72,790,1)
+ pair.forEach((a,j)=>{ctx.beginPath();ctx.lineWidth=2;ctx.strokeStyle=j?'#ba5823':'#046856';a.forEach((y,x)=>ctx.lineTo(50+790*x/(a.length-1),72-y*64/limit));ctx.stroke()})
+ ctx.fillRect(50+790*Math.min(audio.currentTime*25/116,1),0,2,145)
+ })
+}
+menu.onchange=()=>{audio.src='media/steer-'+menu.value+'.wav';draw()}
+audio.ontimeupdate=draw;menu.onchange()
+}).catch(()=>document.querySelector('p').textContent='로컬 실험 자료가 없습니다. DEMO에서 확인하세요.')
+</script></html>

@@ -1,5 +1,6 @@
 # EmpathicGenAvatar workflow
 
+- Permanent face research rule (GenAva-Video, all future cycles): never create or use Unity / SERA CC5 character captures as expression references, evaluation targets, calibration, or ground truth. Control names may be shared. Use documented human annotations with provenance. Theory defines hypotheses, synthetic outputs are candidates only. Run scripts/face02/policy.py guard before trials and verdicts. Extend the allowlist only for verified human sources, with tests. Never bypass a rejected source.
 - For GenAva-Video research on DEMO, start from [the study queue](docs/research-queue.md) and ResearchHub's `프로젝트/GenAva-Video.md`. Use `genava-video` for this project, separate from SERA-A2F and 3DGS. A normal Video chat or playback does not count as a study. For an explicitly requested new study, document the hypothesis, baseline, controls, failure criteria and inputs before running. Use `-Study` on the speech runner only for that study. Keep regressions separate. Never promote a new run on process exit alone. Verify its evidence and publish an aggregate and decision through the matching ResearchHub protocol. The frozen policy-v1 verifier accepts only the original study.
 
 - Prioritize empathic nonverbal control: expression, eyelids/eyes, and head motion. Body idle/gesture loops are sufficient until requirements change.
