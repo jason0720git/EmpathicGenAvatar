@@ -2,13 +2,18 @@
 
 2026-12-22 · [ResearchHub](https://github.com/jason0720git/ResearchHub/blob/main/프로젝트/GenAva-Video.md) · [어깨 위 실험실](http://localhost:4173/face01/index.html) · [실시간 복합 제어](http://localhost:4173/?mode=rig&rig=cog)
 
+## 얼굴 ⑥ · face06 · 한국어 발화와 상체 연결
+
+[비교실](http://localhost:4173/face06/index.html) · [보고서](face06.md) · [설계](sera-video-call-roadmap.md)
+
+K04·K06 48개 출력. 영상 Ditto를 후속 기준으로 선택했다. 통제용 합성 상체와 조음 검증 한계로 운영은 보류한다.
+
 ## 얼굴 ⑤ · face05 · 화상통화용 K04 기본
 
 [⑤ 화상통화 비교](http://localhost:4173/face05/index.html) · [보고서](face05.md)
 
 새 실험 기본은 call-K04.png, 선택은 call-K01.png와 call-K06.png. ④ 원본은 동결한다. 슬픔의 눈 쏠림을 줄였다. 동시 처리와 회전 급변에 한계가 있어 실시간 제어 승격은 보류한다.
 
-얼굴 ⑥은 보류한다. [한국어 립싱크와 상반신 연결 설계안](sera-video-call-roadmap.md)은 ⑤의 [K06 영상 진단](http://localhost:4173/face05/media/k06.html)과 장기 계획을 담고 있다. 새 연구 회차는 예약하지 않았다.
 
 ## 얼굴 ④ · face04 · K04 기본 인물
 

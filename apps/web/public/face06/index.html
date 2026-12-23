@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>세라 ⑥ · 한국어 립싱크 비교</title>
+<style>
+*{box-sizing:border-box}body{max-width:1080px;margin:auto;padding:22px;background:#f6f6f1;color:#142c30;font:16px/1.5 system-ui;word-break:keep-all}header,nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px}header{justify-content:space-between;color:#11685e;font-weight:bold}a{color:inherit}h1{font-size:clamp(23px,4vw,34px);letter-spacing:-.05em;margin:16px 0}select,button{font:inherit;padding:7px 11px;border-radius:8px;background:white;border:1px solid #b8cbc6;color:inherit}button{cursor:pointer}button:first-of-type{background:#14665b;color:white}figure{margin:15px 0 0}figcaption{display:grid;grid-template-columns:repeat(4,1fr);font-size:clamp(11px,2vw,16px);text-align:center;background:#153738;color:white;padding:9px 0}video{width:100%;display:block;background:#132626}p{color:#49605c;font-size:14px}small{display:block;color:#526964;margin:10px 0}figure.single video{max-height:65vh}figure.single figcaption{display:block}
+</style>
+<header>GENAVA VIDEO　/　FACE 06 <a href="../face05/index.html">⑤ 비교실</a></header>
+<h1>같은 한국어 음성, 네 가지 입 모양</h1>
+<nav><select aria-label="인물"><option>K04</option><option>K06</option></select>
+<select aria-label="발화"><option value="sad1">슬픔</option><option value="joy1">기쁨</option><option value="doubt1">의문</option><option value="shock1">놀람</option><option value="anger0">분노 A</option><option value="anger1">분노 B</option></select>
+<select aria-label="보기"><option value="all">동시 비교</option><option value="d0">사진 · Ditto</option><option value="d1">영상 · Ditto</option><option value="m0">사진 · MuseTalk</option><option value="m1">영상 · MuseTalk</option><option value="src">움직임 원본</option></select>
+<button>처음부터 재생</button><button>0.5배속</button><button>다음 발화</button></nav>
+<figure><figcaption></figcaption><video controls playsinline loop></video></figure>
+<small>4.68초 · 25fps · 동일 WAV 사용　/　원본은 무음입니다. 개별 보기에서 입 주변을 확대해 확인하세요.</small>
+<p>영상 입력은 사진에서 사람을 분리해 머리와 어깨에 작은 회전을 준 통제용 영상입니다. 모든 문장에 같은 동작을 적용했습니다. K06은 리본과 앞머리, K04는 턱선과 머리 끝을 비교해 보세요. 감정명은 음성의 분류이며 SERA 표정 정책은 꺼 두었습니다.</p>
+<script>
+const [k,s,m]=document.querySelectorAll('select'),[play,slow,next]=document.querySelectorAll('button'),v=document.querySelector('video'),fig=document.querySelector('figure')
+const q=new URLSearchParams(location.search)
+for(const [key,e] of Object.entries({k,s,m})) if([...e.options].some(o=>o.value===q.get(key)))e.value=q.get(key)
+function load(auto){
+ const all=m.value==='all'
+ fig.classList.toggle('single',!all)
+ document.querySelector('figcaption').innerHTML=all?[...m.options].slice(1,5).map(o=>'<span>'+o.text+'</span>').join(''):m.selectedOptions[0].text
+ v.src='../face05/media/f06/'+k.value+(m.value==='src'?'':'-'+s.value+'-'+m.value)+'.mp4'
+ history.replaceState(null,'','?'+new URLSearchParams({k:k.value,s:s.value,m:m.value}))
+ v.defaultPlaybackRate=v.playbackRate=slow.textContent==='1배속'?.5:1
+ if(auto)v.play()
+}
+for(const e of [k,s,m])e.onchange=()=>load(true)
+play.onclick=()=>{v.currentTime=0;v.play()}
+slow.onclick=()=>{v.playbackRate=v.playbackRate===1?.5:1;slow.textContent=v.playbackRate===1?'0.5배속':'1배속'}
+next.onclick=()=>{s.selectedIndex=(s.selectedIndex+1)%s.length;load(true)}
+load(false)
+</script></html>
