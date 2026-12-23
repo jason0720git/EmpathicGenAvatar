@@ -2,6 +2,11 @@
 
 2026-12-22 · [ResearchHub](https://github.com/jason0720git/ResearchHub/blob/main/프로젝트/GenAva-Video.md) · [어깨 위 실험실](http://localhost:4173/face01/index.html) · [실시간 복합 제어](http://localhost:4173/?mode=rig&rig=cog)
 
+## 얼굴 ⑥-B · 상체 동작 이식
+[소리 포함 비교실](http://localhost:4173/face06b/index.html) · [부분 검증 결과](face06b.md)
+
+H03·K04·K06의 동작 궤적 3종과 화면 80ms 보정 대조. 전체 생성과 촬영 원본 재더빙은 미완료다.
+
 ## 얼굴 ⑥ · face06 · 한국어 발화와 상체 연결
 
 [비교실](http://localhost:4173/face06/index.html) · [보고서](face06.md) · [설계](sera-video-call-roadmap.md)

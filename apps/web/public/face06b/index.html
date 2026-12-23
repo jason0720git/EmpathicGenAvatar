@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>⑥-B · 세라의 상반신 움직임</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1120px;padding:20px;background:#f8f7f2;color:#183431;font:16px/1.55 system-ui;word-break:keep-all}header,nav,figcaption{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between;color:#236655;font-weight:700}h1{font-size:clamp(23px,3vw,32px);letter-spacing:-.05em;margin:14px 0}select,button{font:inherit;background:white;color:inherit;border:1px solid #aec6ba;padding:7px 10px;border-radius:8px;cursor:pointer}button{background:#145d50;color:white}a{color:#116655}figure{margin:16px 0}figcaption{background:#133933;color:white;padding:8px 0;gap:0;font-size:clamp(11px,2vw,16px)}span{flex:1;text-align:center}video,img{width:100%;display:block}video{aspect-ratio:12/5;background:#132423;max-height:67vh}p{font-size:14px;color:#475f58}details{border-top:1px solid #ccd6cf;padding:12px 0}summary{cursor:pointer;font-weight:bold}img{margin-top:12px}
+</style>
+<header>GENAVA VIDEO　/　06 B<a href="../face06/index.html">⑥-A 비교실</a></header>
+<h1>같은 목소리로 보는 세 가지 움직임</h1>
+<nav><select aria-label="인물"><option>H03</option><option>K04</option><option>K06</option></select>
+<select aria-label="발화"><option value="joy1">기쁨</option><option value="sad1">슬픔</option></select>
+<select aria-label="장면"><option value="all">나란히 보기</option><option value="1">① Ditto 동작</option><option value="2">② 상체 모션 캡처</option><option value="3">③ 촬영 영상 동작</option><option value="early">동시 비교 · 화면 80ms 앞당김</option></select>
+<button>소리와 함께 재생</button><select aria-label="속도"><option value="1">1배속</option><option value=".5">0.5배속</option></select></nav>
+<figure><figcaption></figcaption><video controls playsinline loop preload="auto"></video></figure>
+<p>세 장면 모두 합성 인물과 영상 Ditto를 사용합니다. 왼쪽은 사진 Ditto의 얼굴 궤적, 가운데는 GENEA 상체 관절, 오른쪽은 촬영 예제의 얼굴 궤적을 이식했습니다. H03의 창밖 잎과 K06의 리본을 눈여겨보세요.</p>
+<details><summary>새 인물 후보 5명 · H03 선택</summary><img src="../face05/media/b/styles2.png" alt="왼쪽부터 하늘색 니트, 블랙 롱헤어, 핑크 니트, 긴 웨이브, 민트 단발"><p>왼쪽부터 H01–H05. 세 번째 H03은 눈썹과 입술이 잘 보이고 머리 장식이 없어 대표 후보로 골랐습니다.</p></details>
+<script>
+const [k,s,m,r]=document.querySelectorAll('select'),v=document.querySelector('video'),q=new URLSearchParams(location.search)
+for(const [a,e] of Object.entries({k,s,m}))if([...e.options].some(o=>o.value===q.get(a)))e.value=q.get(a)
+function load(play){
+ document.querySelector('figcaption').innerHTML=(['all','early'].includes(m.value)?[...m.options].slice(1,4):[m.selectedOptions[0]]).map(o=>'<span>'+o.text+'</span>').join('')
+ v.style.aspectRatio=['all','early'].includes(m.value)?'12/5':'4/5'
+ v.src='../face05/media/b/'+[k.value,s.value,m.value].join('-')+'.mp4'
+ history.replaceState(null,'','?'+new URLSearchParams({k:k.value,s:s.value,m:m.value}))
+ v.defaultPlaybackRate=v.playbackRate=+r.value
+ if(play)v.play()
+}
+for(const e of [k,s,m])e.onchange=()=>load(true)
+document.querySelector('button').onclick=()=>{v.muted=false;v.currentTime=0;v.play()}
+r.onchange=()=>v.defaultPlaybackRate=v.playbackRate=+r.value
+load(false)
+</script></html>
