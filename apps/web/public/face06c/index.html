@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>H05 · 상반신 영상 비교실</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1200px;padding:clamp(12px,2vw,28px);font:16px/1.55 system-ui;color:#162f2b;background:#f6f7f2;word-break:keep-all}
+header,nav,section{display:flex;align-items:center;flex-wrap:wrap;gap:10px}header{justify-content:space-between;font-weight:700;color:#236455;font-size:14px}a{color:#126455}h1{font-size:clamp(22px,3vw,34px);letter-spacing:-.05em;margin:16px 0}
+button,select{font:inherit;color:inherit;background:white;border:1px solid #b7c8c2;border-radius:9px;padding:8px 12px;cursor:pointer}button{background:#146251;color:white;border-color:#146251}figure{margin:14px 0}figcaption{display:flex;background:#143a34;color:#fff;padding:10px 0;font-size:clamp(11px,1.5vw,16px)}span{flex:1;text-align:center}video{display:block;background:#172f29;width:100%;max-height:65vh}p,section{font-size:14px;color:#47615a}section{border-top:1px solid #c6d5cf;padding-top:14px}b{color:#1a5548}label{cursor:pointer}input{accent-color:#146251}
+</style>
+<header>GENAVA VIDEO　/　⑥-B2<a href="../face06b/index.html">이전 동작 비교</a></header>
+<h1>H05와 촬영 영상의 한국어 립싱크</h1>
+<nav>
+<select aria-label="발화"><option value="joy1">기쁨 · 우리 드디어 해냈어요</option><option value="sad1">슬픔 · 마음이 아파요</option></select>
+<select aria-label="비교 방식"><option value="all">세 방식 나란히</option><option value="ditto">H05 · GENEA + Ditto</option><option value="longcat">H05 · LongCat 1.6</option><option value="stock">실사 · Ditto 합성</option><option value="pair">Ditto 두 방식</option><option value="fixpair">실사 입 모양 보정 비교</option><option value="fixed">실사 · 절대 제어</option><option value="tuned" selected>방식별 보정 비교</option></select>
+<button>소리와 함께 재생</button>
+<select aria-label="재생 속도"><option value="1">1배속</option><option value="0.5">0.5배속</option></select>
+<label><input type="checkbox"> 화면 80ms 앞당김</label>
+</nav>
+<figure><figcaption></figcaption><video controls playsinline preload="auto"></video></figure>
+<section><b>모든 영상의 음성은 합성입니다.</b> 실사 출연자의 실제 발언이 아닙니다. <a href="https://www.pexels.com/video/a-woman-in-a-video-call-while-staying-at-home-4053048/">촬영 원본 · KATRIN BOLOVTSOVA</a></section>
+<p>같은 4.68초 한국어 발화에서 입술이 닫히는 순간, 말이 끝난 뒤의 시선, 턱과 머리카락의 연결을 비교하세요. 실사 영상은 인물과 촬영 조건이 달라 상체 움직임을 비교하는 용도로만 사용합니다. 방식별 보정에서는 H05 Ditto만 두 프레임 앞당기고, 실사 슬픔에는 원래 웃는 입 모양을 줄이는 절대 제어를 적용했습니다. 세 방식 나란히에서 보정 전과 전체 시차 조정을 비교할 수 있습니다.</p>
+<script>
+const [s,m,r]=document.querySelectorAll('select'),e=document.querySelector('input'),v=document.querySelector('video'),q=new URLSearchParams(location.search)
+for(const [key,el] of Object.entries({s,m}))if([...el.options].some(o=>o.value===q.get(key)))el.value=q.get(key)
+e.checked=q.get('early')==='1'
+function load(play){
+ const tuned=m.value==='tuned'
+ const modes=tuned?[1,2,s.value==='joy1'?3:6]:m.value==='all'?[1,2,3]:m.value==='pair'?[1,3]:m.value==='fixpair'?[3,6]:[m.selectedIndex]
+ e.disabled=tuned||modes.length===1
+ if(e.disabled)e.checked=false
+ document.querySelector('figcaption').innerHTML=modes.map(i=>'<span>'+m.options[i].text+(tuned&&i===1?' · 80ms 선행':'')+'</span>').join('')
+ v.style.aspectRatio=(4*modes.length)+'/5'
+ v.src='../face05/media/c/'+s.value+'-'+m.value+(e.checked?'80':'')+'.mp4'
+ v.defaultPlaybackRate=v.playbackRate=+r.value
+ history.replaceState(null,'','?'+new URLSearchParams({s:s.value,m:m.value,early:+e.checked}))
+ if(play)v.play()
+}
+for(const el of [m,s,e])el.onchange=()=>load(true)
+r.onchange=()=>v.defaultPlaybackRate=v.playbackRate=+r.value
+document.querySelector('button').onclick=()=>{v.muted=false;v.currentTime=0;v.play()}
+load(false)
+</script></html>

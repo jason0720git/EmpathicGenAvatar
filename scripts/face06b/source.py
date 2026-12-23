@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 import cv2, numpy as np, mediapipe as mp
 from scipy.ndimage import gaussian_filter1d as smooth
 
@@ -71,7 +72,7 @@ for voice, idx, start, offset in [("sad1", "010", 1045, 18), ("joy1", "035", 0, 
         ),
         shape(track(p / "driving/d3.mp4", offset)),
     ]
-    for k in ["K04", "K06", "H03"]:
+    for k in (["H05"] if "--h05" in sys.argv else ["K04", "K06", "H03"]):
         if k != "H03" and (p / f"{k}-{voice}-3.input.mp4").exists():
             continue
         a = cv2.resize(
@@ -101,8 +102,12 @@ for voice, idx, start, offset in [("sad1", "010", 1045, 18), ("joy1", "035", 0, 
         h = np.clip((neck + 65 - y) / 114, 0, 1)
         h = h * h * (3 - 2 * h)
         foliage = (
-            cv2.GaussianBlur(((x < 111) & (y < 315)).astype("f"), (15, 15), 4)
-            if k == "H03"
+            cv2.GaussianBlur(
+                ((x < (143 if k == "H05" else 111)) & (y < 315)).astype("f"),
+                (15, 15),
+                4,
+            )
+            if k in ("H03", "H05")
             else 0
         )
         for j, s in enumerate(tracks, 1):

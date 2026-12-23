@@ -2,6 +2,11 @@
 
 2026-12-22 · [ResearchHub](https://github.com/jason0720git/ResearchHub/blob/main/프로젝트/GenAva-Video.md) · [어깨 위 실험실](http://localhost:4173/face01/index.html) · [실시간 복합 제어](http://localhost:4173/?mode=rig&rig=cog)
 
+## 얼굴 ⑥-B2 · H05 기본 인물
+[소리 포함 3종 비교](http://localhost:4173/face06c/index.html) · [보고서](face06c.md)
+
+영상 Ditto와 LongCat 1.6, 실사 재더빙을 비교했다. H05를 이번 연구부터 기본으로 삼는다. LongCat은 사전 제작 후보이며 실시간 승격은 보류한다.
+
 ## 얼굴 ⑥-B · 상체 동작 이식
 [소리 포함 비교실](http://localhost:4173/face06b/index.html) · [부분 검증 결과](face06b.md)
 
