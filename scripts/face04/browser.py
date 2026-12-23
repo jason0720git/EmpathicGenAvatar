@@ -9,14 +9,17 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-out = Path("artifacts/face04")
+cycle = "face05" if "--face05" in sys.argv else "face04"
+out = Path("artifacts") / cycle
 with sync_playwright() as pw:
     b = pw.chromium.launch(channel="chrome")
     p = b.new_page()
     errors = []
     p.on("pageerror", lambda e: errors.append(str(e)))
     for name in sys.argv[1:]:
-        p.goto("http://localhost:4173/face04/index.html?clip=" + name)
+        if name == "--face05":
+            continue
+        p.goto(f"http://localhost:4173/{cycle}/index.html?clip=" + name)
         video = p.locator("video")
         p.wait_for_function(
             'document.querySelector("video").readyState>=2', timeout=12000
@@ -29,7 +32,7 @@ with sync_playwright() as pw:
         v.requestVideoFrameCallback(frame);await v.play();await new Promise(r=>v.onended=r);return a}"""
         )
         print(name, len(frames), flush=True)
-        assert len(frames) > (1150 if name == "long" else 145) and not errors
+        assert len(frames) > (1150 if name.endswith("long") else 145) and not errors
         path = out / (name + "-play")
         path.mkdir(exist_ok=True)
         for t, d in frames:

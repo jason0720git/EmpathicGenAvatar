@@ -36,6 +36,16 @@ class Layer:
 
     def apply(self, kwargs, ms, boundary_weight):
         i = ms // 40 - LEAD
+        if getattr(self, "ramp", False):
+            # Keep decaying through the tail without a step at the last voiced frame.
+            active = 0 <= i < len(self.track) and self.track[i][-1] > 0.25
+            self.envelope += (0.18 if active else 0.12) * (
+                float(active) - self.envelope
+            )
+            kwargs = dict(kwargs)
+            kwargs["pose_lock"] = max(
+                kwargs.get("pose_lock", 0), 0.35 * self.envelope * boundary_weight
+            )
         if not 0 <= i < len(self.track):
             return kwargs
         self.seen.add(i)
@@ -76,13 +86,19 @@ class Layer:
             kw.get("delta_exp", 0)
             + (extra + direct_gaze(x, y)).reshape(1, 63) * boundary_weight
         )
+        if getattr(self, "separate", False):
+            kw["independent_gaze"] = True
+            if not self.ramp:
+                kw["pose_lock"] = max(kw.get("pose_lock", 0), 0.35 * boundary_weight)
         return kw
 
 
 async def main():
-    jobs = json.load(sys.stdin)
+    streaming = "pipe" in sys.argv
+    jobs = [json.loads(sys.stdin.readline())] if streaming else json.load(sys.stdin)
+    cycle = "face05" if len(sys.argv) > 1 and sys.argv[1] == "face05" else "face04"
     config = WorkerConfig.from_env()
-    path = Path("/tmp/face04")
+    path = Path("/tmp") / cycle
     path.mkdir(exist_ok=True)
     renderer = DittoRealtimeRuntime(
         dataclasses.replace(config, data_root=path, profile_first_turn=False)
@@ -91,6 +107,12 @@ async def main():
 
     def gated(stitch, x_s, x_d, **kw):
         idx = stitch.inner.idx - stitch.live_preroll - LEAD
+        if streaming and 0 <= idx < len(replay.track):
+            while idx >= replay.received:
+                block = json.loads(sys.stdin.readline())
+                assert 0 < len(block) <= 4
+                replay.track[replay.received : replay.received + len(block)] = block
+                replay.received += len(block)
         if job["mode"] in ("fit", "safe") and "exp" in x_d:
             gain = replay.track[idx][-1] if 0 <= idx < len(replay.track) else 0.0
             ref = getattr(stitch.inner, "d0", None) if stitch.inner.relative_d else x_s
@@ -106,7 +128,7 @@ async def main():
     runtime.BlinkAwareMotionStitch.__call__ = gated
     for job in jobs:
         key = job["key"]
-        who = "face04-" + job["source"]
+        who = cycle + "-" + job["source"]
         source = path / (job["source"] + ".png")
         assert hashlib.sha256(source.read_bytes()).hexdigest() == job["portrait"]
         renderer._register_avatar(who, source)
@@ -118,6 +140,9 @@ async def main():
         (folder / "voice.wav").write_bytes(audio.read_bytes())
         audio = folder / "voice.wav"
         replay = Layer(job["track"])
+        replay.ramp = job.get("ramp", False)
+        replay.envelope = 0.0
+        replay.separate = job.get("separate", False)
         turn = LiveTurn(
             asyncio.Queue(1),
             audio,
@@ -131,7 +156,7 @@ async def main():
         turn.websocket_connected.set()
         body = RenderIn(
             avatar_id=who,
-            turn_id="face04-" + key,
+            turn_id=cycle + "-" + key,
             audio_path=str(audio),
             motion_plan=MotionPlan(**job["plan"]),
         )
@@ -142,10 +167,15 @@ async def main():
         random.seed(7301)
         np.random.seed(7301)
         renderer._load_sdk().audio2motion.lmdm.sampling_timesteps = None
+        if streaming:
+            replay.received = 0
+            print("ready-to-stream", flush=True)
         start = time.perf_counter()
         await renderer._run_realtime(
             body, turn, RealtimePcmTimeline(LEAD, TAIL), RealtimeTurnMetrics(), folder
         )
+        if streaming:
+            assert replay.received == len(replay.track)
         job["elapsed"] = time.perf_counter() - start
         pts = []
         received = bytearray()

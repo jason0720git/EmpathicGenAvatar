@@ -2,6 +2,12 @@
 
 2026-12-22 · [ResearchHub](https://github.com/jason0720git/ResearchHub/blob/main/프로젝트/GenAva-Video.md) · [어깨 위 실험실](http://localhost:4173/face01/index.html) · [실시간 복합 제어](http://localhost:4173/?mode=rig&rig=cog)
 
+## 얼굴 ⑤ · face05 · 화상통화용 K04 기본
+
+[⑤ 화상통화 비교](http://localhost:4173/face05/index.html) · [보고서](face05.md)
+
+새 실험 기본은 call-K04.png, 선택은 call-K01.png와 call-K06.png. ④ 원본은 동결한다. 슬픔의 눈 쏠림을 줄였다. 동시 처리와 회전 급변에 한계가 있어 실시간 제어 승격은 보류한다.
+
 ## 얼굴 ④ · face04 · K04 기본 인물
 
 [비교 7쌍](http://localhost:4173/face04/index.html) · [평가](face04.md)

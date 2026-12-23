@@ -44,7 +44,7 @@ def prepare(key):
     return x, [s[2]["expression"] for s in seq for _ in range(s[1])]
 
 
-def run():
+def run(keys=None, on_chunk=None, output=dest):
     guard()
     sys.path.insert(0, str(repo))
     import run_inference as m
@@ -55,8 +55,15 @@ def run():
     N = model.n_latents
     print(N, model.n_prev_latents, flush=True)
     with torch.inference_mode():
-        for key in short + ["long"]:
-            audio, emotions = prepare(key)
+        for key in keys or short + ["long"]:
+            if on_chunk is None:
+                audio, emotions = prepare(key)
+            else:
+                with wave.open(str(dest / (key + ".wav"))) as w:
+                    audio = np.frombuffer(w.readframes(w.getnframes()), "<i2")
+                seq = json.loads((dest / (key + ".json")).read_bytes())
+                emotions = [p["expression"] for _, n, p in seq for _ in range(n)]
+                on_chunk(0, None)
             g = torch.Generator().manual_seed(2026)
             prev = model.start_latent
             data = []
@@ -89,9 +96,11 @@ def run():
                 data.append(decoded * stats["motion_std"] + stats["motion_mean"])
                 prev = context[:, -model.n_prev_latents :]
                 timing.append(time.perf_counter() - start)
+                if on_chunk is not None:
+                    on_chunk(i, data[-1][: len(emotions) - i])
             y = np.concatenate(data)[: len(emotions)]
             assert y.shape == (len(emotions), 61) and np.isfinite(y).all()
-            np.savez(dest / (key + ".npz"), motion=y, timing=timing)
+            np.savez(output / (key + ".npz"), motion=y, timing=timing)
             print(key, y.shape, np.percentile(timing, [50, 95]), flush=True)
 
 

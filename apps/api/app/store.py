@@ -22,9 +22,11 @@ DEFAULT_AVATARS = (
         "차분하고 명료하게 대화하는 AI 생성 한국어 데모 아바타",
     ),
     (
-        "demo-seoyeon", "sera-k04-neutral.png", "세라 · 상담사",
+        "demo-seoyeon", "call-K04.png", "세라 · 상담사",
         "차분하게 경청하고 상황에 맞춰 따뜻하게 반응하는 AI 생성 아바타",
     ),
+    ("demo-k01", "call-K01.png", "세라 · K01", "차분히 경청하는 한국어 화상통화 아바타"),
+    ("demo-k06", "call-K06.png", "세라 · K06", "다정하게 대화하는 한국어 화상통화 아바타"),
     (
         "demo-doyun", "default-korean-idol-man-avatar.png", "도윤 · Idol Demo",
         "담백하고 자신감 있게 대화하는 AI 생성 아이돌 콘셉트 아바타",
@@ -231,7 +233,7 @@ class Store:
 
     def _avatar(self, row: sqlite3.Row) -> AvatarOut:
         quality = ImageQuality.model_validate(json.loads(row["quality_json"])) if row["quality_json"] else None
-        revision = "?v=sera-25e0ca47" if row["id"] == "demo-seoyeon" else ""
+        revision = "?v=sera-efb85681" if row["id"] == "demo-seoyeon" else ""
         return AvatarOut(
             id=row["id"],
             name=row["name"],

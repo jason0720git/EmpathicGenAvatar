@@ -106,7 +106,7 @@ const defaultAvatar: Avatar = {
   source_url: '/api/assets/demo-hana',
 }
 
-const defaultAvatarIds = new Set(['demo-hana', 'demo-minjun', 'demo-seoyeon', 'demo-doyun'])
+const defaultAvatarIds = new Set(['demo-hana', 'demo-minjun', 'demo-seoyeon', 'demo-doyun', 'demo-k01', 'demo-k06'])
 
 const pageMeta: Record<Page, { eyebrow: string; title: string; description: string }> = {
   dashboard: {
@@ -208,7 +208,7 @@ export default function App() {
     {error && <p role="alert">{error}</p>}
     {avatar && mode==='rig' && <RigStudio key={avatar.id} cog={cog} avatar={avatar} initial={wavRig??rest}
       onWav={value=>{setWavRig(value);setMode('wav_test')}}/>}
-    {avatar && mode!=='rig' && <LiveRoom bodyMode={avatar.id==='demo-seoyeon' ? body : 'portrait'} cog={cog} wavRig={mode==='wav_test'?wavRig:undefined} clearRig={()=>setWavRig(undefined)} key={`${avatar.id}-${mode}-${cog}`} avatar={avatar} method="ditto_realtime_trt10" sessionInstruction={avatar.id === 'demo-seoyeon' ? SERA_SESSION_INSTRUCTION : DEFAULT_SESSION_INSTRUCTION} mode={mode} apiOnline onExit={() => setMode('wav_test')} />}
+    {avatar && mode!=='rig' && <LiveRoom bodyMode={avatar.id==='demo-seoyeon' ? body : 'portrait'} cog={cog} wavRig={mode==='wav_test'?wavRig:undefined} clearRig={()=>setWavRig(undefined)} key={`${avatar.id}-${mode}-${cog}`} avatar={avatar} method="ditto_realtime_trt10" sessionInstruction={['demo-seoyeon','demo-k01','demo-k06'].includes(avatar.id) ? SERA_SESSION_INSTRUCTION : DEFAULT_SESSION_INSTRUCTION} mode={mode} apiOnline onExit={() => setMode('wav_test')} />}
   </main>
 }
 
@@ -335,7 +335,7 @@ function NavItem({ active, icon, label, onClick }: { active: boolean; icon: Reac
 
 function Dashboard({ avatars, onCreate, onLive }: { avatars: Avatar[]; onCreate: () => void; onLive: (avatar: Avatar) => void }) {
   const demoAvatars = avatars.filter((avatar) => defaultAvatarIds.has(avatar.id))
-  const featured = demoAvatars.find((avatar) => avatar.id === defaultAvatar.id) ?? demoAvatars[0] ?? avatars.find((avatar) => avatar.status === 'ready') ?? avatars[0]
+  const featured = demoAvatars.find((avatar) => avatar.id === 'demo-seoyeon') ?? demoAvatars.find((avatar) => avatar.id === defaultAvatar.id) ?? demoAvatars[0] ?? avatars.find((avatar) => avatar.status === 'ready') ?? avatars[0]
   const featuredReady = featured?.status === 'ready'
   return (
     <>
@@ -1425,7 +1425,7 @@ export function LiveRoom({ avatar, method, sessionInstruction, apiOnline, onExit
       </section>
       {wavTest ? <aside className="wav-test-panel">
         <h3>WAV 표정 테스트</h3>
-        {avatar.id === 'demo-seoyeon' && <><a href="/face04/index.html" target="_blank" rel="noreferrer">얼굴 ④ · K04 대화 비교 ↗</a><a href="/face01/index.html" target="_blank" rel="noreferrer">얼굴 ① · 감정 음성 및 표정 제어 ↗</a>
+        {avatar.id === 'demo-seoyeon' && <><a href="/face05/index.html" target="_blank" rel="noreferrer">얼굴 ⑤ · 화상통화 시선 보정 ↗</a><a href="/face04/index.html" target="_blank" rel="noreferrer">얼굴 ④ · K04 대화 비교 ↗</a><a href="/face01/index.html" target="_blank" rel="noreferrer">얼굴 ① · 감정 음성 및 표정 제어 ↗</a>
         <details><summary>이전 연구 ①~⑮ 아카이브</summary>
         <a style={{display:"block"}} href="/gv15/index.html" target="_blank" rel="noreferrer">⑮ 하체 고정 · 감정 WAV 비교 ↗</a>
         <a style={{display:"block"}} href="/gv14/index.html" target="_blank" rel="noreferrer">⑭ 한국어 인식과 전신 반응 ↗</a>
