@@ -8,6 +8,8 @@
 
 새 실험 기본은 call-K04.png, 선택은 call-K01.png와 call-K06.png. ④ 원본은 동결한다. 슬픔의 눈 쏠림을 줄였다. 동시 처리와 회전 급변에 한계가 있어 실시간 제어 승격은 보류한다.
 
+얼굴 ⑥은 보류한다. [한국어 립싱크와 상반신 연결 설계안](sera-video-call-roadmap.md)은 ⑤의 [K06 영상 진단](http://localhost:4173/face05/media/k06.html)과 장기 계획을 담고 있다. 새 연구 회차는 예약하지 않았다.
+
 ## 얼굴 ④ · face04 · K04 기본 인물
 
 [비교 7쌍](http://localhost:4173/face04/index.html) · [평가](face04.md)
