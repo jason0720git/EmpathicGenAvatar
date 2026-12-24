@@ -1,5 +1,7 @@
 # GenAva-Video · 세라 얼굴 제어
 
+2026-12-24 [⑥-E H05](face06g.md) · 발화 중 움직임을 유지하고 말끝만 감속했다. 종합 편집본을 재생 기준으로 채택. 다음 후보는 강조 시점에 맞춘 제스처 선택과 감정·조음 분리 검증.
+
 2026-12-24 [⑥-D H05](face06f.md) · 고개와 눈·입꼬리 재조정판을 연구 기준으로 채택. 실시간 운영 보류. 다음 후보는 한국어 모음과 표정 분리 검증.
 
 2026-12-22 · [ResearchHub](https://github.com/jason0720git/ResearchHub/blob/main/프로젝트/GenAva-Video.md) · [어깨 위 실험실](http://localhost:4173/face01/index.html) · [실시간 복합 제어](http://localhost:4173/?mode=rig&rig=cog)

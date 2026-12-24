@@ -1,0 +1,37 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>H05 · 말끝과 제스처</title>
+<style>
+body{max-width:960px;background:#f5f7f5;color:#142e30;font:16px/1.6 system-ui;margin:20px auto 90px;padding:0 18px}
+header,nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}header{justify-content:space-between;font-size:14px}button,select{font:inherit;padding:7px 12px;border:1px solid #c5d7d2;border-radius:9px;background:white;color:inherit;cursor:pointer}button[aria-pressed=true],#play{color:white;background:#136558}a{color:#116556}h1{font-size:clamp(22px,4vw,32px);margin:12px 0}video,img{width:100%;display:block;border-radius:10px;margin:12px 0}p{font-size:14px}#shots img{margin-bottom:25px}small{font-size:13px}
+</style>
+<header>GENAVA VIDEO　 /　⑥-E <a href="../face06f/index.html">⑥-D 비교</a></header>
+<h1>H05 · 말끝의 고개 움직임과 제스처</h1>
+<nav id="tabs"></nav>
+<video controls playsinline preload="auto" style="background:#142e30;max-height:58vh"></video>
+<nav><button id="play">소리 켜고 재생</button>
+<select aria-label="재생 속도"><option value="1">1×</option><option value=".5">0.5×</option><option value=".25">0.25×</option></select>
+<button id="prev">−1 프레임</button><button id="next">+1 프레임</button><a id="file">MP4 열기</a></nav>
+<p id="desc"></p>
+<small>연구용 합성 인물과 음성 · 25fps · 모든 버전에서 같은 음성을 사용했습니다. 시간은 각 영상의 시작점을 기준으로 합니다.</small>
+<h2>같은 프레임에서 비교</h2><div id="shots"></div>
+<script>
+const $=q=>document.querySelector(q),v=$('video'),root='../face05/media/g/'
+const choices={relief:'이제야 마음이 좀 놓이네요',compare:'⑥-C와 종합 비교',review:'종합 단독',head:'고개만 보정',range:'진폭 실험',gesture:'제스처 비교',methods:'합성 방식 비교',solo:'어깨 아래 합성',bank:'무음 원본 6개'}
+function show(key){
+if(location.protocol!=='file:')history.replaceState(null,'','?v='+key)
+for(const b of $('#tabs').children)b.setAttribute('aria-pressed',b.dataset.key===key)
+v.src=$('#file').href=root+key+'.mp4'
+v.defaultPlaybackRate=v.playbackRate=+$('select').value
+$('#play').textContent=key==='bank'?'무음 재생':'소리 켜고 재생'
+$('#desc').textContent=({compare:'왼쪽은 ⑥-C, 오른쪽은 종합 편집본입니다. 손동작은 안내, 놀람, 다짐에만 배치했습니다.',review:'10문장 종합 편집본 · 의심, 안도, 축하는 ⑥-C 기반이며 나머지는 상체 원본에 Ditto를 적용했습니다.',bank:'각각 4.68초로 생성한 무음 원본입니다. G02는 옷을 잡는 듯해 제외했습니다.',relief:'18.00~25.20초 발췌 · 오른쪽은 마지막 모음 뒤 고개를 천천히 돌립니다. 눈과 입은 ⑥-C 원본입니다.',head:'왼쪽은 ⑥-C, 오른쪽은 고개만 보정한 결과입니다. 20.52초부터 발화 마무리를 확인하세요.',range:'가운데는 진폭과 속도만 제한한 실험으로 배경이 휘는 결함이 있습니다. 오른쪽은 복귀 방향과 배경도 보정했습니다.',gesture:'왼쪽은 고개 보정, 오른쪽은 상체 제스처를 포함한 실험입니다.',methods:'왼쪽은 ⑥-C 표정을 유지한 어깨 아래 합성입니다. 오른쪽은 제스처 영상 전체에 Ditto를 적용했습니다. 1.28초, 29.64초, 43.52초를 비교하세요.',solo:'상체 제스처 포함 · 한국어 10문장'})[key]
+const ids=key==='bank'?[21,43,58,79]:['relief','range'].includes(key)?[43,70,92,103,128,153]:key==='head'?[23,247,513,553,614,910]:[32,153,265,381,515,553,621,741,854,973,1088]
+$('#shots').innerHTML=ids.map(i=>'<button data-t="'+i/25+'">'+(i/25).toFixed(2)+'초부터 재생</button><a href="'+root+key+'-'+i+'.png" target="_blank"><img loading="lazy" alt="비교 '+i+'프레임" src="'+root+key+'-'+i+'.png"></a>').join('')
+}
+for(const [k,l] of Object.entries(choices)){let b=document.createElement('button');b.textContent=l;b.dataset.key=k;b.onclick=()=>show(k);$('#tabs').append(b)}
+function play(t){v.currentTime=t;v.muted=false;v.play()}
+$('#play').onclick=()=>play(0);$('select').onchange=e=>v.playbackRate=+e.target.value
+for(const [i,k] of [[-1,'prev'],[1,'next']])$('#'+k).onclick=()=>{v.pause();v.currentTime=Math.max(0,Math.round(v.currentTime*25+i)/25)}
+$('#shots').onclick=e=>{if(e.target.dataset.t){v.scrollIntoView({block:'center'});play(+e.target.dataset.t)}}
+const key=new URLSearchParams(location.search).get('v')
+show(Object.hasOwn(choices,key)?key:'relief')
+</script></html>
