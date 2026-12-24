@@ -1,5 +1,7 @@
 # GenAva-Video · 세라 얼굴 제어
 
+2026-12-24 [⑥-D H05](face06f.md) · 고개와 눈·입꼬리 재조정판을 연구 기준으로 채택. 실시간 운영 보류. 다음 후보는 한국어 모음과 표정 분리 검증.
+
 2026-12-22 · [ResearchHub](https://github.com/jason0720git/ResearchHub/blob/main/프로젝트/GenAva-Video.md) · [어깨 위 실험실](http://localhost:4173/face01/index.html) · [실시간 복합 제어](http://localhost:4173/?mode=rig&rig=cog)
 
 ## 얼굴 ⑥-C 심화 · H05 무음 경청 영상

@@ -1,0 +1,37 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>H05 · 눈과 고개 · 한국어 발음 비교</title>
+<style>
+body{max-width:960px;background:#f5f7f5;color:#142e30;font:16px/1.6 system-ui;margin:20px auto 90px;padding:0 18px}
+header,nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}header{justify-content:space-between;font-size:14px}button,select{font:inherit;padding:7px 12px;border:1px solid #c5d7d2;border-radius:9px;background:white;color:inherit;cursor:pointer}button[aria-pressed=true],#play{color:white;background:#136558}a{color:#116556}h1{font-size:clamp(22px,4vw,32px);margin:12px 0}video,img{width:100%;display:block;border-radius:10px;margin:12px 0}p{font-size:14px}#shots img{margin-bottom:25px}small{font-size:13px}
+</style>
+<header>GENAVA VIDEO　 /　⑥-D <a href="../face06e/index.html">⑥-C 동기 비교</a></header>
+<h1>H05 · 눈과 고개 움직임, 한국어 발음</h1>
+<nav id="tabs"></nav>
+<video controls playsinline preload="auto" style="background:#142e30;max-height:58vh"></video>
+<nav><button id="play">소리 켜고 재생</button>
+<select aria-label="재생 속도"><option value="1">1×</option><option value=".5">0.5×</option><option value=".25">0.25×</option></select>
+<button id="prev">−1 프레임</button><button id="next">+1 프레임</button><a id="file">MP4 열기</a></nav>
+<p id="desc"></p>
+<small>연구용 합성 인물과 음성 · 25fps · 전체 WAV에서 추정한 음절 위치와 사전 지정한 감정으로 렌더링했습니다. 원본은 무음입니다.</small>
+<h2>같은 프레임에서 비교</h2><div id="shots"></div>
+<script>
+const $=q=>document.querySelector(q),v=$('video'),root='../face05/media/f/'
+const choices={'long-soft':'눈·입꼬리 재조정',final:'전체 비교',minute:'1분 모음','long-final':'46.8초 대화','sad1-final':'슬픔','joy1-final':'기쁨','doubt1-final':'질문',trial:'발음 보정 전후',models:'MuseTalk 비교',reel:'상반신 원본'}
+function show(key){
+if(location.protocol!=='file:')history.replaceState(null,'','?v='+key)
+for(const b of $('#tabs').children)b.setAttribute('aria-pressed',b.dataset.key===key)
+v.src=$('#file').href=root+key+'.mp4'
+v.defaultPlaybackRate=v.playbackRate=+$('select').value
+$('#play').textContent=key==='reel'?'무음 재생':'소리 켜고 재생'
+$('#desc').textContent=({'long-soft':'기존, 고개 안정화, 감정별 눈과 입꼬리 재조정 순입니다. 37초의 표정을 비교해 보세요.',minute:'46.8초 대화 뒤에 세 문장을 붙인 편집본입니다. 왼쪽이 기존, 오른쪽이 최종입니다.', 'long-final':'왼쪽은 이전 반복 영상, 오른쪽은 새 동작을 연결한 결과입니다. 37초의 눈과 눈썹을 비교해 보세요.',reel:'입을 다문 H05의 원본 동작입니다. 얼굴 제어를 적용하기 전입니다.',models:'같은 무음 원본과 음성입니다. MuseTalk은 입만 처리했고 Ditto에는 SERA 표정 제어가 포함됩니다.',trial:'중앙과 오른쪽을 비교하면 추정 음절 위치를 사용한 보정 효과를 볼 수 있습니다.'})[key]||'왼쪽은 이전 버전, 중앙은 새 동작과 발음 보정, 오른쪽은 최종 보정입니다.'
+const ids=key==='minute'?[925,1180,1300,1430]:['long-soft','long-final','reel'].includes(key)?[14,172,252,395,597,715,835,925,1070]:key.includes('-')?[6,20,26,43,59,78,101]:[20,43,123,160,260,312]
+$('#shots').innerHTML=ids.map(i=>'<button data-t="'+i/25+'">'+(i/25).toFixed(2)+'초부터 재생</button><a href="'+root+key+'-'+i+'.png" target="_blank"><img loading="lazy" alt="비교 '+i+'프레임" src="'+root+key+'-'+i+'.png"></a>').join('')
+}
+for(const [k,l] of Object.entries(choices)){let b=document.createElement('button');b.textContent=l;b.dataset.key=k;b.onclick=()=>show(k);$('#tabs').append(b)}
+function play(t){v.currentTime=t;v.muted=false;v.play()}
+$('#play').onclick=()=>play(0);$('select').onchange=e=>v.playbackRate=+e.target.value
+for(const [i,k] of [[-1,'prev'],[1,'next']])$('#'+k).onclick=()=>{v.pause();v.currentTime=Math.max(0,Math.round(v.currentTime*25+i)/25)}
+$('#shots').onclick=e=>{if(e.target.dataset.t){v.scrollIntoView({block:'center'});play(+e.target.dataset.t)}}
+const key=new URLSearchParams(location.search).get('v')
+show(Object.hasOwn(choices,key)?key:'long-soft')
+</script></html>

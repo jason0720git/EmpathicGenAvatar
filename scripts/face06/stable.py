@@ -6,6 +6,8 @@ class Stable(MuseTalkRuntime):
     def prepare_frames(self, key, frames):
         self._load()
         x, y, w = (190, 146, 204) if key == "K06" else (193, 112, 183)
+        if key == "H05":
+            x, y, w = 112, 53, 112
         ref = cv2.cvtColor(frames[0], 6)
         pts = cv2.goodFeaturesToTrack(
             ref[y : y + w, x : x + w], 60, 0.01, 6

@@ -10,6 +10,10 @@ clock = time.perf_counter
 
 
 class Live(StreamSDK):
+    def source_index(self, j):
+        k = j % 232
+        return min(k, 232 - k)
+
     def _audio2motion_worker(self):
         hist = self.audio_feat
         prev = None
@@ -38,9 +42,8 @@ class Live(StreamSDK):
                         exp[20, 1] -= lift * 0.35
                         exp[17, 1] -= lift * 0.07
                     self.motion.append(d["exp"].copy().reshape(21, 3))
-                    k = j % 232
                     self.motion_stitch_queue.put(
-                        [min(k, 232 - k), d, self._get_ctrl_info(j)]
+                        [self.source_index(j), d, self._get_ctrl_info(j)]
                     )
                 i += 1
             hist = hist[10:]
@@ -62,14 +65,15 @@ class Sink:
         self.frames.flush()
 
 
-def controls(s, m, a):
-    rows = json.loads((p / (s + ".json")).read_text())
-    plan = json.loads((p / "plan.json").read_text())
+def controls(s, m, a, folder=None, sequence=False):
+    folder = folder or p
+    rows = json.loads((folder / (s + ".json")).read_text())
+    plan = json.loads((folder / "plan.json").read_text())
     rms = np.sqrt((a.reshape(-1, 640) ** 2).mean(1))
     out = {}
     gate = 0
     energy = 0.0
-    src = np.loadtxt(p / "source.csv")[:, 1]
+    src = np.loadtxt(folder / "source.csv")[:, 1]
     for i, r in enumerate(rows):
         pitch, yaw, roll, x, y, u, v, d, w, q, h, sm, f, g = r
         j = i % 117
@@ -137,7 +141,7 @@ def controls(s, m, a):
         )
         if m != "rig":
             # Source-specific resting smile, measured during registration.
-            strength = src[min(i % 232, 232 - i % 232)]
+            strength = src[i if sequence else min(i % 232, 232 - i % 232)]
             weight = float(np.clip((strength - 0.18) / 0.62, 0, 1))
             if stance != "celebrate":
                 exp += face_delta(
@@ -165,62 +169,63 @@ def controls(s, m, a):
     return out
 
 
-sdk = Live(
-    "/models/ditto/ditto_cfg/v0.4_hubert_cfg_trt.pkl", "/data/engines/ditto-trt10"
-)
-cache = None
-for job in sys.argv[1:]:
-    s, m, lead, rep = job.split("-")
-    name = p / job
-    with wave.open(str(p / (s + ".wav"))) as w:
-        a = (
-            np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32)
-            / 32768
+if __name__ == "__main__":
+    sdk = Live(
+        "/models/ditto/ditto_cfg/v0.4_hubert_cfg_trt.pkl", "/data/engines/ditto-trt10"
+    )
+    cache = None
+    for job in sys.argv[1:]:
+        s, m, lead, rep = job.split("-")
+        name = p / job
+        with wave.open(str(p / (s + ".wav"))) as w:
+            a = (
+                np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32)
+                / 32768
+            )
+        n = len(a) // 640
+        power = np.abs(np.fft.rfft(a.reshape(-1, 640) * np.hanning(640))) ** 2
+        ratio = power[:, 14:48].sum(1) / (power.sum(1) + 1e-9)
+        sdk.sonority = np.clip((ratio - 0.12) / 0.25, 0, 1) * np.clip(
+            (np.sqrt((a.reshape(-1, 640) ** 2).mean(1)) - 0.015) / 0.055, 0, 1
         )
-    n = len(a) // 640
-    power = np.abs(np.fft.rfft(a.reshape(-1, 640) * np.hanning(640))) ** 2
-    ratio = power[:, 14:48].sum(1) / (power.sum(1) + 1e-9)
-    sdk.sonority = np.clip((ratio - 0.12) / 0.25, 0, 1) * np.clip(
-        (np.sqrt((a.reshape(-1, 640) ** 2).mean(1)) - 0.015) / 0.055, 0, 1
-    )
-    sdk.use_vowel = m == "vowel"
-    sdk.motion = []
-    sdk.length = n
-    sdk.lead = int(lead)
-    track = controls(s, m, a)
-    seed_everything(42)
-    sink = Sink(name.with_suffix(".npy"), n)
-    start = clock()
-    sdk.setup(
-        str(p / "source.mp4"),
-        "/tmp/06e.mp4",
-        frame_sink=sink,
-        online_mode=True,
-        source_info=cache,
-        smo_k_s=1,
-        overlap_v2=70,
-        N_d=117,
-        relative_d=False,
-        sampling_timesteps=5,
-        overall_ctrl_info={},
-    )
-    cache = sdk.source_info
-    sdk.setup_Nd(N_d=n, ctrl_info=track)
-    buf = np.pad(a, (1920, 12800))
-    sink.t = clock()
-    for j in range(0, ((n + sdk.lead + 9) // 10) * 6400, 3200):
-        time.sleep(max(0, sink.t + min(len(a), j + 4560) / 16000 - clock()))
-        sdk.run_chunk(buf[j : j + 6480])
-    sdk.close()
-    assert len(sink.times) == n
-    np.save(p / (job + ".motion.npy"), np.array(sdk.motion))
-    name.with_suffix(".json").write_text(
-        json.dumps(dict(setup=sink.t - start, times=sink.times))
-    )
-    print(
-        job,
-        sink.times[0],
-        sink.times[-1],
-        max(sink.times - np.arange(n) / 25),
-        flush=True,
-    )
+        sdk.use_vowel = m == "vowel"
+        sdk.motion = []
+        sdk.length = n
+        sdk.lead = int(lead)
+        track = controls(s, m, a)
+        seed_everything(42)
+        sink = Sink(name.with_suffix(".npy"), n)
+        start = clock()
+        sdk.setup(
+            str(p / "source.mp4"),
+            "/tmp/06e.mp4",
+            frame_sink=sink,
+            online_mode=True,
+            source_info=cache,
+            smo_k_s=1,
+            overlap_v2=70,
+            N_d=117,
+            relative_d=False,
+            sampling_timesteps=5,
+            overall_ctrl_info={},
+        )
+        cache = sdk.source_info
+        sdk.setup_Nd(N_d=n, ctrl_info=track)
+        buf = np.pad(a, (1920, 12800))
+        sink.t = clock()
+        for j in range(0, ((n + sdk.lead + 9) // 10) * 6400, 3200):
+            time.sleep(max(0, sink.t + min(len(a), j + 4560) / 16000 - clock()))
+            sdk.run_chunk(buf[j : j + 6480])
+        sdk.close()
+        assert len(sink.times) == n
+        np.save(p / (job + ".motion.npy"), np.array(sdk.motion))
+        name.with_suffix(".json").write_text(
+            json.dumps(dict(setup=sink.t - start, times=sink.times))
+        )
+        print(
+            job,
+            sink.times[0],
+            sink.times[-1],
+            max(sink.times - np.arange(n) / 25),
+            flush=True,
+        )
