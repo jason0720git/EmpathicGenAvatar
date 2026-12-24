@@ -2,6 +2,9 @@
 
 2026-12-22 · [ResearchHub](https://github.com/jason0720git/ResearchHub/blob/main/프로젝트/GenAva-Video.md) · [어깨 위 실험실](http://localhost:4173/face01/index.html) · [실시간 복합 제어](http://localhost:4173/?mode=rig&rig=cog)
 
+## 얼굴 ⑥-C 심화 · H05 무음 경청 영상
+[MP4 및 프레임](http://localhost:4173/face06e/index.html) · [연구 기록](face06e.md) · 발화 끝 개선. 무표정 원본 다양화와 음소 검증 전까지 운영 보류.
+
 ## 얼굴 ⑥-C · H05 교차 더빙
 [영상과 캡처](http://localhost:4173/face06d/index.html) · [결과](face06d.md) · 원본 눈웃음과 지연으로 운영 보류. 다음은 중립 영상 대조.
 

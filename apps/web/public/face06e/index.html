@@ -1,0 +1,41 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>H05 · 중립 상반신 동기 비교</title>
+<style>
+body{max-width:960px;background:#f5f7f5;color:#142e30;font:16px/1.6 system-ui;margin:20px auto 90px;padding:0 18px}
+header,nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}header{justify-content:space-between;font-size:14px}button,select{font:inherit;padding:7px 12px;border:1px solid #c5d7d2;border-radius:9px;background:white;color:inherit;cursor:pointer}button[aria-pressed=true],#play{color:white;background:#136558}a{color:#116556}h1{font-size:clamp(22px,4vw,32px);margin:12px 0}video,img{width:100%;display:block;border-radius:10px;margin:12px 0}p{font-size:14px}#shots img{margin-bottom:25px}small{font-size:13px}
+</style>
+<header>GENAVA VIDEO　 /　 ⑥-C 심화 <a href="../face06d/index.html">이전 교차 더빙</a></header>
+<h1>H05 · 중립 상반신과 한국어 입모양</h1>
+<nav id="tabs"></nav>
+<video controls playsinline preload="auto"></video>
+<nav><button id="play">소리 켜고 재생</button>
+<select aria-label="재생 속도"><option value="1">1×</option><option value=".5">0.5×</option><option value=".25">0.25×</option></select>
+<button id="prev">−1 프레임</button><button id="next">+1 프레임</button><a id="file">MP4 열기</a></nav>
+<p id="desc"></p>
+<small>연구용 합성 인물과 음성 · 25fps · 실시간 간격으로 WAV를 입력한 결과를 녹화했습니다. 표정과 발화 의도는 사전 지정했습니다.</small>
+<h2>프레임 비교</h2><div id="shots"></div>
+<script>
+const $=s=>document.querySelector(s),v=$('video'),root='../face05/media/e/'
+const choices={final:'전체 비교','sad1-final':'슬픔','joy1-final':'기쁨','doubt1-final':'질문',long:'46.8초 대화',control:'제어 분리',source:'중립 원본',trial:'1차 보정',tune:'모음 보정 전'}
+function show(key){
+history.replaceState(null,'','?v='+key)
+for(const b of $('#tabs').children)b.setAttribute('aria-pressed',b.dataset.key===key)
+v.style.background="#142e30"
+v.style.maxHeight=["long","source"].includes(key)?"58vh":""
+v.src=$('#file').href=root+key+'.mp4'
+v.defaultPlaybackRate=v.playbackRate=+$('select').value
+$('#desc').textContent=({long:'같은 중립 영상을 앞뒤로 반복한 장시간 테스트입니다. 시선과 고개가 같은 타이밍에 반복되는지 확인해 보세요.',source:'LongCat 무음 원본입니다. 입은 다물었지만 옅은 웃음이 남아 더빙 때 함께 보정합니다.',control:'모음 보정 전 버전에서 슬픔은 끄덕임만, 질문은 시선만 껐습니다.'})[key]||'왼쪽은 기존 발화 영상을 다시 더빙한 결과, 가운데는 중립 원본에 입만 적용한 결과, 오른쪽은 타이밍과 SERA 표정을 함께 보정한 결과입니다.'
+let rows=[]
+if(['long','source','control'].includes(key))rows=[0,1,2,3].map(i=>[key+'-'+i,[.48,1.72,2.4,3.12][i]*(key==='long'?10:1)])
+else if(key.includes('-'))rows=[6,18,35,43,59,68,78,100].map(i=>[key+'-'+i,i/25])
+else rows=['sad1','joy1','doubt1'].flatMap((s,n)=>[43,68].map(i=>[s+'-'+key+'-'+i,4.68*n+i/25]))
+$('#shots').innerHTML=rows.map(([f,t])=>'<button data-t="'+t+'">'+t.toFixed(2)+'초부터 재생</button><a href="'+root+f+'.png" target="_blank"><img loading="lazy" alt="비교 '+t.toFixed(2)+'초" src="'+root+f+'.png"></a>').join('')
+}
+for(const [k,l] of Object.entries(choices)){let b=document.createElement('button');b.textContent=l;b.dataset.key=k;b.onclick=()=>show(k);$('#tabs').append(b)}
+function play(t){v.currentTime=t;v.muted=false;v.play()}
+$('#play').onclick=()=>play(0);$('select').onchange=e=>v.playbackRate=+e.target.value
+for(const [i,k] of [[-1,'prev'],[1,'next']])$('#'+k).onclick=()=>{v.pause();v.currentTime=Math.max(0,Math.round(v.currentTime*25+i)/25)}
+$('#shots').onclick=e=>{if(e.target.dataset.t){v.scrollIntoView({block:'center'});play(+e.target.dataset.t)}}
+const key=new URLSearchParams(location.search).get('v')
+show(Object.hasOwn(choices,key)?key:'final')
+</script></html>
