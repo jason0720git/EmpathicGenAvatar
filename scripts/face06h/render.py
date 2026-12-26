@@ -49,8 +49,17 @@ def control(folder, a, version):
         u = np.arange(len(nod)) - at
         nod += 1.8 * np.exp(-0.5 * (u / np.where(u < 0, 5.5, 8.5)) ** 2)
     calibrated = float(sys.argv[2])
+    joint = version in ("J", "K")
+    if joint:
+        # Give the nearest actual video sample a full closure, retaining the vowel release.
+        for b, row in enumerate(beats):
+            for ch, t, confidence in row["anchors"]:
+                if confidence >= 0.001 and (ord(ch) - 44032) // 588 in (6, 7, 8, 17):
+                    at = b * 117 + round(t * 25) - 2
+                    if 0 <= at < len(track):
+                        closure[at] = 1
     for i, k in track.items():
-        k["vad_alpha"] *= float(1 - 0.62 * closure[i])
+        k["vad_alpha"] *= float(1 - (0.98 if joint else 0.62) * closure[i])
         exp = k["delta_exp"].reshape(21, 3)
         exp[20, 1] *= 1 - 0.5 * closure[i]
         if version == "probe":
@@ -67,13 +76,16 @@ def control(folder, a, version):
                 + np.clip((smooth_roll[i] - roll[i]) * 0.55, -1.5, 1.5)
             )
             k["delta_yaw"] = float(k["delta_yaw"] * 0.65)
-            if version in ("F", "R") and plan[i // 117][2]["expression"] == "sad":
+            if (
+                version in ("F", "R", "J", "K")
+                and plan[i // 117][2]["expression"] == "sad"
+            ):
                 t = min(1, (i % 117) / 12, (116 - i % 117) / 12)
                 exp += face_delta(
                     Muscles(mouth_frown=0.32 * t, brow_inner_up=0.10 * t)
                 ).reshape(21, 3)
         k["delta_exp"] = np.ascontiguousarray(exp.reshape(1, 63), dtype=np.float32)
-    if version == "R":
+    if version in ("R", "J", "K"):
         # Cross-check pitch with visible vertical translation to avoid following jaw motion alone.
         ref = np.loadtxt(folder / "feedback.csv")
         assert ref.shape == (len(track), 13)
@@ -88,6 +100,19 @@ def control(folder, a, version):
             smooth(np.clip(0.98 * correction + 0.63 * bias, -1.8, 2.4), 1)
         ):
             track[i]["delta_pitch"] -= float(calibrated * c)
+    if version == "K":
+        # The latent pose is confined to a face crop. Keep quick whole-head turns
+        # in the source and blend out competing local rotations at high speed.
+        rate = smooth(abs(np.gradient(roll)) * 25, 3)
+        for axis in ("delta_yaw", "delta_roll", "delta_pitch"):
+            values = np.array([k[axis] for k in track.values()])
+            slow = smooth(values, 4)
+            weight = np.clip((rate - 2) / 7, 0, 1)
+            for i, k in track.items():
+                k[axis] = float(
+                    (1 - weight[i]) * values[i]
+                    + weight[i] * slow[i] * (1 if axis == "delta_pitch" else 0.25)
+                )
     return track
 
 

@@ -248,14 +248,16 @@ def sources(version, gestures, idles):
         yield key, data, metrics[key][np.rint(times).astype(int)]
 
 
-def assemble(version, bankmap, idles):
+def assemble(version, bankmap, idles, transition=connect, adjust=None):
     cues = timeline(version, bankmap)
     print(version, cues, flush=True)
     sequence = []
     names = []
     for key, a, z in sources(version, cues, idles):
+        if adjust:
+            a, z = adjust(key, a, z)
         if sequence:
-            connect(sequence[-1], (a, z), version)
+            transition(sequence[-1], (a, z), version)
         names.append(key)
         sequence.append((a, z))
     print(names, flush=True)

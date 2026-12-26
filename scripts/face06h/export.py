@@ -11,8 +11,16 @@ out = Path("apps/web/public/face05/media/h")
 out.mkdir(exist_ok=True, parents=True)
 
 
-def video(name, cols, count=3):
-    labels = {"E": "⑥-E 방식", "F": "⑥-F 1차", "R": "⑥-F 재보정", "T": "고개만 보정"}
+def video(name, cols, count=3, directory=out, shots=None, crf=14):
+    labels = {
+        "E": "⑥-E 방식",
+        "F": "⑥-F 1차",
+        "R": "⑥-F 재보정",
+        "T": "고개만 보정",
+        "J": "⑥-G 1차",
+        "K": "⑥-G 속도",
+        "L": "⑥-G 2차",
+    }
     w = len(cols) * 320
     vf = ",".join(
         [f"pad={w}:450:0:50:0x102a31"]
@@ -21,7 +29,7 @@ def video(name, cols, count=3):
             for j, k in enumerate(cols)
         ]
     )
-    dst = out / f"{name}.mp4"
+    dst = directory / f"{name}.mp4"
     with subprocess.Popen(
         [
             get_ffmpeg_exe(),
@@ -51,7 +59,7 @@ def video(name, cols, count=3):
             "-preset",
             "veryfast",
             "-crf",
-            "14",
+            str(crf),
             "-c:a",
             "aac",
             "-b:a",
@@ -76,12 +84,12 @@ def video(name, cols, count=3):
     for i in range(count * 10):
         k = slice(i * 74880, (i + 1) * 74880)
         assert abs(offset(actual[k], source[k])) < 1
-    for i, _ in timeline():
+    for i, _ in (timeline() if shots is None else shots):
         if i >= count * 1170:
             continue
         cap.set(1, i)
         ok, img = cap.read()
-        assert ok and cv2.imwrite(str(out / f"{name}-{i}.png"), img)
+        assert ok and cv2.imwrite(str(directory / f"{name}-{i}.png"), img)
     cap.release()
 
 

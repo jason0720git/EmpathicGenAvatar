@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>H05 · 머리·목·어깨와 한국어 발음</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f7f4;color:#1b3130;font:16px/1.6 system-ui,sans-serif;word-break:keep-all}
+main{max-width:1080px;margin:0 auto;padding:22px 20px 90px}header,nav,.controls,.line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.line{justify-content:space-between}header{font-size:13px;font-weight:650;letter-spacing:.04em}h1{font-size:clamp(24px,3.6vw,34px);margin:16px 0 4px;letter-spacing:-.04em}p{margin:4px 0 14px;color:#47635d;font-size:14px}
+button,select,.save{cursor:pointer;font:inherit;line-height:1.3;padding:9px 13px;color:inherit;background:white;border:1px solid #cdd9d4;border-radius:9px;font-size:14px}
+a{color:#14665c;text-underline-offset:3px}button:hover,.save:hover{border-color:#147769}button[aria-pressed=true],#play{color:white;background:#0a6455;border-color:#0a6455}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 288px;gap:16px;margin:15px 0}
+video{display:block;background:#142b30;border-radius:12px;width:100%;max-height:61vh;min-height:170px}
+aside{background:white;border:1px solid #d8e2de;border-radius:12px;padding:14px;max-height:61vh;overflow:auto}
+aside button{display:flex;width:100%;border:0;text-align:left;gap:10px;padding:10px 4px;line-height:1.5;border-radius:4px}
+time{font-variant-numeric:tabular-nums;color:#167568;font-weight:600}aside button:hover{background:#eaf3ee}
+#desc{margin-top:10px}.controls{margin:12px 0}.save{margin-left:auto;text-decoration:none}h2{font-size:20px;margin:18px 0 8px}
+#pics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}img{display:block;width:100%;border-radius:10px;margin-bottom:5px;background:#e0e7e2}#pics button{background:none;border:0;color:#0a6455;padding:2px}
+#pics a{font-size:14px}small{color:#52605f}
+@media(max-width:800px){.layout,#pics{grid-template-columns:1fr}aside{max-height:185px}.save{margin-left:0}main{padding:14px}button,select{padding:8px}}
+</style>
+<main>
+<header><span>GENAVA VIDEO　/　H05　·　⑥-G</span><a id="prevPage" href="../face06h/index.html?v=compare">⑥-F 실험실 ↗</a></header>
+<h1>고개를 돌릴 때, 머리와 어깨의 움직임</h1>
+<p>같은 대화로 비교하는 H05 · 한국어 합성 음성 30개 · 2분 20.4초</p>
+<nav id="tabs" aria-label="비교 영상"></nav>
+<div class="layout"><section>
+<video playsinline controls preload="metadata"></video>
+<div class="controls"><button id="play">소리 켜고 처음부터</button>
+<select aria-label="재생 속도"><option value="1">1×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option></select>
+<button id="back">−1 프레임</button><button id="next">+1 프레임</button>
+<a class="save" id="file" download>MP4 저장</a></div>
+<p id="desc"></p></section>
+<aside><strong>장면으로 이동 · 1.5초 전부터</strong><div id="chapters"></div></aside></div>
+<small>연구용 합성 인물 · 25fps · 발화와 동작은 미리 계산했습니다. 영상 선택 시 재생 위치가 유지됩니다.</small>
+<h2>같은 시각의 화면</h2><p>이미지는 원본 PNG로, 아래 버튼은 해당 구간 재생으로 연결됩니다.</p>
+<div id="pics"></div></main>
+<script src="../face05/media/i/timing.js"></script>
+<script>
+const $=q=>document.querySelector(q),v=$('video'),root='../face05/media/i/'
+const tabs={
+ compare:['⑥-F와 ⑥-G 비교','왼쪽은 ⑥-F 재보정판, 오른쪽은 ⑥-G 2차입니다. 1분 40초에서 머리카락 끝과 양쪽 어깨를 비교하세요.'],
+ final:['⑥-G 2차 단독','손이 올라오는 시점을 유지하면서 고개가 기울어지는 시간을 늘렸습니다.'],
+ first:['⑥-F와 1차 비교','1차는 목선과 양쪽 어깨까지 고려해 연결 지점을 고르고 양순음의 닫힘을 강화했습니다.'],
+ refine:['1차와 2차 비교','2차는 상체 동작의 속도를 조정하고 얼굴 영역에만 추가되는 빠른 회전을 줄였습니다.'],
+ base:['⑥-F 단독','같은 합성 대화의 기존 재보정판입니다.']}
+const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
+function play(t){v.currentTime=t;v.muted=false;v.play().catch(()=>{$('#desc').textContent='재생을 시작하지 못했습니다. MP4 파일과 브라우저 설정을 확인하세요.'})}
+function cue(t,label){const b=document.createElement('button');b.innerHTML='<time>'+fmt(t)+'</time>';b.append(label);b.onclick=()=>{v.scrollIntoView({block:'center'});play(Math.max(0,t-1.5))};return b}
+function show(k){
+ const t=v.currentTime||0
+ if(location.protocol!=='file:')history.replaceState(null,'','?v='+k)
+ for(const b of $('#tabs').children)b.setAttribute('aria-pressed',b.dataset.key===k)
+ v.onloadedmetadata=()=>{v.currentTime=t}
+ v.src=$('#file').href=root+k+'.mp4'+(location.protocol==='file:'?'':'?rev=3')
+ v.defaultPlaybackRate=v.playbackRate=+$('select').value
+ $('#desc').textContent=tabs[k][1]
+ $('#pics').replaceChildren()
+ for(const [frame,label] of window.timeline||[]){
+   const block=document.createElement('section'),path=root+k+'-'+frame+'.png'+(location.protocol==='file:'?'':'?rev=3')
+   block.innerHTML='<a target="_blank" href="'+path+'"><img loading="lazy" alt="비교 '+frame+' 프레임" src="'+path+'"></a>'
+   block.append(cue(frame/25,label+' ▶'));$('#pics').append(block)
+ }
+}
+for(const [k,[label]] of Object.entries(tabs)){const b=document.createElement('button');b.dataset.key=k;b.textContent=label;b.onclick=()=>show(k);$('#tabs').append(b)}
+for(const [frame,label] of window.timeline||[])$('#chapters').append(cue(frame/25,label))
+$('#play').onclick=()=>play(0)
+$('select').onchange=e=>v.playbackRate=+e.target.value
+for(const [key,d] of [['back',-1],['next',1]])$('#'+key).onclick=()=>{v.pause();v.currentTime=Math.max(0,Math.round(v.currentTime*25+d)/25)}
+const key=new URLSearchParams(location.search).get('v')
+show(Object.hasOwn(tabs,key)?key:'compare')
+</script></html>
