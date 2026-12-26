@@ -7,7 +7,7 @@ from live import Live, Sink, controls, seed_everything
 from quiet import cues
 from app.sera_rig import Muscles, face_delta
 
-root = Path("/tmp/f06h")
+root = Path(__file__).resolve().parent
 
 
 class Direct(Live):
@@ -121,7 +121,12 @@ folder = root
 with wave.open(str(folder / "long.wav")) as w:
     a = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
 smooth_roll = smooth(np.loadtxt(folder / "source.csv")[:, 4], 8)
-track = control(folder, a, version)
+if version in ("baseline", "probe_ko", "front", "art", "tuned"):
+    from korean import configure
+
+    track = configure(folder, a, version, control)
+else:
+    track = control(folder, a, version)
 if version == "probe":
     a = a[: 117 * 640]
 n = len(a) // 640
@@ -153,6 +158,10 @@ sdk.setup(
     overall_ctrl_info={},
 )
 assert len(sdk.source_info["x_s_info_lst"]) == n
+if version == "tuned":
+    from korean import blink
+
+    blink(track, sdk.source_info["x_s_info_lst"], np.loadtxt(folder / "source.csv"))
 sdk.setup_Nd(N_d=n, ctrl_info=track)
 buf = np.pad(a, (1920, 12800))
 sink.t = time.perf_counter()

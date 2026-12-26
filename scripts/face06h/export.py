@@ -11,7 +11,16 @@ out = Path("apps/web/public/face05/media/h")
 out.mkdir(exist_ok=True, parents=True)
 
 
-def video(name, cols, count=3, directory=out, shots=None, crf=14):
+def video(
+    name,
+    cols,
+    count=3,
+    directory=out,
+    shots=None,
+    crf=14,
+    source_dir=p,
+    extra_labels=None,
+):
     labels = {
         "E": "⑥-E 방식",
         "F": "⑥-F 1차",
@@ -21,6 +30,7 @@ def video(name, cols, count=3, directory=out, shots=None, crf=14):
         "K": "⑥-G 속도",
         "L": "⑥-G 2차",
     }
+    labels.update(extra_labels or {})
     w = len(cols) * 320
     vf = ",".join(
         [f"pad={w}:450:0:50:0x102a31"]
@@ -47,7 +57,7 @@ def video(name, cols, count=3, directory=out, shots=None, crf=14):
             "-i",
             "-",
             "-i",
-            str(p / "both.wav"),
+            str(source_dir / "both.wav"),
             "-t",
             str(46.8 * count),
             "-vf",
@@ -71,7 +81,9 @@ def video(name, cols, count=3, directory=out, shots=None, crf=14):
         stdin=subprocess.PIPE,
     ) as proc:
         for j in range(count):
-            data = [np.load(p / f"{key}{j}.npy", mmap_mode="r") for key in cols]
+            data = [
+                np.load(source_dir / f"{key}{j}.npy", mmap_mode="r") for key in cols
+            ]
             assert all(x.shape == (1170, 400, 320, 3) for x in data)
             for rows in zip(*data):
                 proc.stdin.write(np.hstack(rows).tobytes())
@@ -80,7 +92,7 @@ def video(name, cols, count=3, directory=out, shots=None, crf=14):
     cap = cv2.VideoCapture(str(dst))
     assert cap.get(7) == 1170 * count and cap.get(5) == 25
     actual = audio(dst)
-    source = pcm(p / "both.wav")
+    source = pcm(source_dir / "both.wav")
     for i in range(count * 10):
         k = slice(i * 74880, (i + 1) * 74880)
         assert abs(offset(actual[k], source[k])) < 1

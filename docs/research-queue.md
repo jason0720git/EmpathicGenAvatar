@@ -1,5 +1,7 @@
 # GenAva-Video · 세라 얼굴 제어
 
+2026-12-27 [⑥-H H05](face06j.md) · [정면과 한국어 조음 비교](http://localhost:4173/face06j/index.html?v=compare). 경청 기울기 6.12°→0.27°. 모음 분리는 개선됐지만 짧은 ‘부’와 깜박임은 추가 검증 필요. 오프라인 후보로 유지.
+
 2026-12-26 [⑥-G H05](face06i.md) · [⑥-F와 비교](http://localhost:4173/face06i/index.html?v=compare). 연결부와 양순음은 개선됐다. 방향 전환의 머리·상체 일체감은 추가 검증이 필요하다. 외부 열람은 설계만 검토했다.
 
 2026-12-25 [⑥-F H05](face06h.md) · [140.4초 비교](http://localhost:4173/face06h/index.html?v=compare). 재보정판을 오프라인 비교 기준으로만 사용한다. 방향 전환 시 머리 윤곽과 입술 닫힘은 회귀 검증 필요. ⑥-G는 제안 상태다.
