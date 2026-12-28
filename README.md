@@ -72,6 +72,7 @@ pnpm test:api
 
 ## Technology reviews
 
+- [3DGS generation and control for empathic video chat (2026-12-28, Korean)](docs/gaussian-avatar-review-20261228.md) covers the live Ditto, LAM and 306 paths, photo and video reconstruction options, eye and speech controls, and a proposed comparison on the RTX 5090.
 - [Empathic nonverbal control review (2026-10-28, Korean)](docs/empathic-nonverbal-control-review-20261028.md): current priority—explicit face, gaze, and head control with simple body animation loops.
 - [Full-body avatar technology review (2026-10-28, Korean)](docs/full-body-avatar-technology-review-20261028.md): Ditto/LAM alternatives, release availability, unified face/body control, and the proposed evaluation plan.
 

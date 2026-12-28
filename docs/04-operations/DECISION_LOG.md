@@ -1,6 +1,6 @@
 # 의사결정 기록
 
-마지막 확인: **2026-08-25**
+2026-12-28에 3DGS 검토 제안을 추가했다. ADR-001~010은 2026-08-25 기록이다.
 
 이 문서는 가벼운 ADR이다. 과거 결정을 덮어쓰지 않고 새 행/항목으로 supersede한다.
 
@@ -18,6 +18,7 @@
 | ADR-008 | training 전에 telemetry/evaluation/data rights | Accepted | 없음; 기본 원칙 |
 | ADR-009 | sensitive emotion inference 금지 | Accepted | 법무/윤리 기준이 더 엄격해질 수 있음 |
 | ADR-010 | build-vs-buy를 분기별 재계산 | Accepted | 사용량/가격/제품 요구 변화 |
+| ADR-011 | 3DGS 사진 복원과 대화 제어를 별도로 비교 | Proposed | 동일 인물의 눈·발음·신원·표시 지연 및 사용권 확인 |
 
 ## ADR-001 — renderer-independent behavior protocol
 
@@ -105,6 +106,12 @@
 - 결정: 자체 renderer와 Tavus/HeyGen/PERSO 등의 실제 invoice, concurrency, 품질, control gap을 분기마다 비교한다.
 - 이유: API 단가는 빠르게 변하고 자체 hosting 원가는 utilization에 좌우된다.
 - 결과: sunk cost보다 현재 요구와 실측을 우선한다.
+
+## ADR-011 — 3DGS 생성과 대화 제어 비교
+
+2026-12-28 제안. 사진 한 장에서는 LAM 대비 UIKA의 복원과 FLEX-1의 눈·목 제어를, 촬영이 가능하면 FlashAvatar와 HyperGaussians를 같은 입력으로 비교한다. 기존 306은 변환기 대조에 쓰고, Ditto는 현재 Video 대화 기준으로 유지한다.
+
+[기술 검토와 비교 설계](../gaussian-avatar-review-20261228.md)에 제안 이유와 재검토 조건을 기록했다. 새 모델의 로컬 재현 및 운영 승격은 미검증이다.
 
 ## 새 결정 작성 양식
 
