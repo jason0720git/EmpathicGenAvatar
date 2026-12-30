@@ -292,7 +292,7 @@ def inventory():
     (root / "inventory.json").write_text(json.dumps(result))
 
 
-def web():
+def web(root=root, repeats=4):
     import subprocess
 
     from imageio_ffmpeg import get_ffmpeg_exe
@@ -317,7 +317,7 @@ def web():
     )
     import os
 
-    os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str((root / "pw").resolve())
+    os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str((s.root / "room/pw").resolve())
     with sync_playwright() as pw:
         browser = pw.chromium.launch(
             channel="chrome",
@@ -383,11 +383,12 @@ document.addEventListener("click",e=>{if(e.target.id==="stop")stops.push(perform
             page.click("#reset")
             page.wait_for_timeout(2700)
             shot("after")
+            assert not page.locator('[data-g="hand"]').count()
             page.click('[data-g="ack"]')
-            page.wait_for_timeout(1800)
-            page.click('[data-g="hand"]')
+            page.wait_for_timeout(2950)
+            page.click('[data-g="greeting"]')
             page.wait_for_timeout(1150)
-            shot("hand")
+            shot("greeting")
             page.wait_for_timeout(1600)
             result["cold"] = send("오늘 면접에 합격했어요!")
             page.wait_for_timeout(640)
@@ -422,8 +423,10 @@ document.addEventListener("click",e=>{if(e.target.id==="stop")stops.push(perform
             result["interrupt"] = send("잠깐만요, 짧게 대답해 주세요.")
             wait("!document.querySelector('#sub').textContent")
             page.wait_for_timeout(1800)
-            for k in range(4):
-                page.click('[data-g="hand"]' if k % 2 == 0 else '[data-g="concern"]')
+            for k in range(repeats):
+                page.click(
+                    '[data-g="greeting"]' if k % 2 == 0 else '[data-g="concern"]'
+                )
                 page.wait_for_timeout(3000)
                 page.click('[data-g="recall"]')
                 page.wait_for_timeout(2700)

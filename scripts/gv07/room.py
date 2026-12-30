@@ -16,11 +16,11 @@ section{display:grid;grid-template-columns:46% 1fr;gap:5%}figure{position:relati
 <div class="buttons"><button id="mic">마이크 켜기</button><button id="stop">■ 말 끊기</button><output id="meter"></output></div>
 <div class="buttons" id="quick"><button>면접에 합격했어요!</button><button>내일 발표가 걱정돼요</button><button>반가워요</button></div>
 <aside><div class="line"><b>고개 들기</b><input id="lift" type="range" min="0" max="14" value="10" aria-label="고개 들기"><output id="angle">10°</output><button id="orig">원본</button><button id="reset">추천</button></div>
-<div class="buttons" id="actions"><button data-g="hand">손 인사 · 실험</button><button data-g="ack">끄덕임</button><button data-g="welcome">환영</button><button data-g="celebrate">축하</button><button data-g="concern">걱정</button><button data-g="recall">회상</button></div></aside>
+<div class="buttons" id="actions"><button data-g="greeting">미소 인사</button><button data-g="ack">끄덕임</button><button data-g="welcome">환영</button><button data-g="celebrate">축하</button><button data-g="concern">걱정</button><button data-g="recall">회상</button></div></aside>
 </article></section><footer><span>07　 /　 DITTO · TRT　 /　 25 FPS</span><span>로컬 대화 · 마이크는 켰을 때만 작동</span></footer></main>
 <script>
 const $=id=>document.getElementById(id), ws=new WebSocket('ws://'+location.host+'/live'), ctx=$('face').getContext('2d')
-const labels={ack:'끄덕임',celebrate:'축하',concern:'걱정',welcome:'환영',recall:'회상',consider:'생각',neutral:'경청'}
+const labels={greeting:'미소 인사',ack:'끄덕임',celebrate:'축하',concern:'걱정',welcome:'환영',recall:'회상',consider:'생각',neutral:'경청'}
 let audio,at=0,epoch=0,pending=false,sources=new Set(),frames=[],last='',count=0,waiting=false
 function ready(){audio??=new AudioContext({sampleRate:16000});audio.resume()}
 function post(data){if(ws.readyState===1)ws.send(JSON.stringify(data))}

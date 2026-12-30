@@ -252,13 +252,17 @@ def overlay(jpg, k):
     ).decode()
 
 
+# Local copy keeps the original fixture bank immutable.
+BANK = {**BANK, "greeting": (2.2, -0.65, 0.5, -0.04, -0.05, 0.32, 0.11, 0.04)}
+
+
 class Timeline:
     def __init__(self):
         self.i = 0
         self.lift = self.target = 10.0
         self.turn = 0
         self.events = []
-        self.hand = -1000
+
         self.prev = np.zeros(1920, np.int16)
         self.clear()
 
@@ -275,8 +279,10 @@ class Timeline:
             e[2] = min(e[2], self.i)
 
     def gesture(self, name):
-        if name == "hand" and self.i - self.hand > 55:
-            self.hand = self.i
+        if name == "hand":  # Old clients may still send this retired action.
+            name = "greeting"
+        if name == "greeting" and any(self.i - e[0] < 60 for e in self.events):
+            return
         if name in BANK and not any(
             e[1] == name and self.i - e[0] < 45 and e[2] > self.i for e in self.events
         ):
@@ -307,10 +313,14 @@ class Timeline:
         for i in range(10):
             self.lift += np.clip(self.target - self.lift, -0.22, 0.22)
             x[i, 0] -= self.lift
-        x[:, 0] += 0.37 * np.sin(0.067 * t) + 0.18 * np.sin(0.13 * t)
+        # Slow respiratory pitch and a separately timed visual attention drift.
+        x[:, 0] += 0.29 * np.sin(0.054 * t + 0.4 * np.sin(t / 177)) + 0.11 * np.sin(
+            0.079 * t
+        )
+        x[:, 4] += 0.031 * np.sin(t / 61 + 0.7 * np.sin(t / 125))
         x[:, 1] += 1.35 * np.sin(t / 48 + 0.35 * np.sin(t / 82))
         x[:, 2] += 0.43 * np.sin(0.038 * t)
-        x[:, 3] += 0.075 * np.sin(t / 27)
+        x[:, 3] += 0.068 * np.sin(t / 33 + 0.55 * np.sin(t / 101))
         x[:, 10] = 0.12 + np.maximum(0, x[:, 6] - 0.18) * 0.5
         offset = self.i - self.start
         controls = self.ctrl[offset : offset + 10]
@@ -329,7 +339,6 @@ class Timeline:
                     a[1920 + 640 * j : 2560 + 640 * j].copy(),
                     self.answer if talking else "",
                     self.events[-1][1] if self.events else "neutral",
-                    self.i + j - self.hand,
                 )
             )
         self.i += 10
@@ -448,11 +457,7 @@ async def conversation(ws):
                 batch = state.batch()
                 result = await asyncio.to_thread(engine.send, *batch)
                 frames = []
-                for (jpg, alt), (turn, i, pcm, msg, g, k) in result:
-                    if 0 <= k < 42:
-                        jpg = overlay(jpg, k)
-                        if isinstance(alt, str):
-                            alt = overlay(alt, k)
+                for (jpg, alt), (turn, i, pcm, msg, g) in result:
                     frames.append(
                         [i, jpg, base64.b64encode(pcm).decode(), msg, g, alt, turn]
                     )
